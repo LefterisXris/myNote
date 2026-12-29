@@ -101,19 +101,19 @@ export async function stopTimer() {
   setState({ time: await api.stopTimer() });
 }
 
-export async function addTime(id) {
-  const input = window.prompt('Χρόνος προς προσθήκη (π.χ. 45, 1h30m, 1:30). Με "-" μπροστά αφαιρείται.');
-  if (input === null) return;
-  const negative = input.trim().startsWith('-');
-  const minutes = parseDuration(input.trim().replace(/^[-+]\s*/, ''));
-  if (!minutes) {
-    ui.toast('Δεν κατάλαβα τη διάρκεια');
-    return;
+/** Ορίζει τον συνολικό χρόνο μιας γραμμής από κείμενο όπως "10", "1h30m", "1:30". Επιστρέφει true αν έγινε. */
+export async function setTime(id, input) {
+  const minutes = parseDuration(input);
+  if (minutes === null) {
+    ui.toast('Δεν κατάλαβα τη διάρκεια. Δοκίμασε π.χ. 10, 1h30m ή 1:30');
+    return false;
   }
   try {
-    setState({ time: await api.addTime(id, negative ? -minutes : minutes) });
+    setState({ time: await api.setTime(id, minutes) });
+    return true;
   } catch (err) {
     ui.toast(err.message);
+    return false;
   }
 }
 

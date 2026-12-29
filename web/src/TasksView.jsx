@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
-import { useStore, ui, today, fold, toggleTimer, addTime } from './store.js';
-import { STATUSES, STATUS_LABELS, KIND_EMOJI, formatMinutes } from '../../shared/rows.js';
+import { useStore, ui, today, fold, toggleTimer, setTime } from './store.js';
+import { STATUSES, STATUS_LABELS, KIND_EMOJI, formatMinutes, durationInput } from '../../shared/rows.js';
 
 const LIST_ORDER = ['doing', 'todo', 'waiting', 'backlog', 'done'];
 
@@ -62,11 +62,31 @@ function cleanText(row) {
 function TimeControls({ row, time }) {
   const total = time.totals[row.id] || 0;
   const active = time.active?.id === row.id;
+  const [editing, setEditing] = useState(false);
+  const current = total ? durationInput(total) : '';
+  const finish = async (value, commit) => {
+    setEditing(false);
+    if (commit && value.trim() !== '' && value.trim() !== current) await setTime(row.id, value.trim());
+  };
   return (
-    <span className="task-time">
-      {total > 0 && (
-        <button type="button" className="rt-time" title="Προσθήκη χρόνου" onClick={(e) => { e.stopPropagation(); addTime(row.id); }}>
-          {formatMinutes(total)}
+    <span className="task-time" onClick={(e) => e.stopPropagation()}>
+      {editing ? (
+        <input
+          className="rt-input"
+          autoFocus
+          defaultValue={current}
+          placeholder="λεπτά"
+          onFocus={(e) => e.target.select()}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter') finish(e.target.value, true);
+            else if (e.key === 'Escape') finish('', false);
+          }}
+          onBlur={(e) => finish(e.target.value, true)}
+        />
+      ) : (
+        <button type="button" className={`rt-time ${total ? '' : 'empty'}`} title="Χρόνος: κλικ για να γράψεις το σύνολο (π.χ. 10, 1h30m, 1:30)" onClick={() => setEditing(true)}>
+          {total ? formatMinutes(total) : '⏱'}
         </button>
       )}
       <button

@@ -167,6 +167,13 @@ export function formatMinutes(min) {
   return r ? `${h}ω ${r}λ` : `${h}ω`;
 }
 
+/** Η διάρκεια όπως τη γράφει κανείς σε πεδίο: "45" για λεπτά, "1h30m" από μία ώρα και πάνω. */
+export function durationInput(min) {
+  const m = Math.round(min);
+  if (m < 60) return String(m);
+  return `${Math.floor(m / 60)}h${m % 60 ? `${m % 60}m` : ''}`;
+}
+
 /** Δέχεται "90", "1h30m", "1.5h", "1ω 30λ", "1:30" και επιστρέφει λεπτά ή null. */
 export function parseDuration(input) {
   const s = String(input).trim().toLowerCase().replace(',', '.');

@@ -154,6 +154,20 @@ test('api: σελίδες, tasks, αναζήτηση, χρόνος, επαφές
     assert.equal(time.active, null);
     assert.equal(time.totals[row.id], 46);
 
+    // ορισμός συνόλου: γράφεις το νέο σύνολο, όχι τη διαφορά
+    const perDay = async () => {
+      const sums = {};
+      for (const e of (await call('GET', '/api/timelog')).body.entries.filter((x) => x.id === 'done1')) sums[e.date] = (sums[e.date] || 0) + e.minutes;
+      return sums;
+    };
+    await call('POST', '/api/time/add', { id: 'done1', minutes: 5 });
+    assert.equal((await call('POST', '/api/time/set', { id: 'done1', minutes: 10 })).body.totals.done1, 10);
+    assert.equal((await call('POST', '/api/time/set', { id: 'done1', minutes: 10 })).body.totals.done1, 10);
+    assert.equal((await call('POST', '/api/time/set', { id: 'done1', minutes: 4 })).body.totals.done1, 4);
+    assert.ok(Object.values(await perDay()).every((m) => m >= 0));
+    assert.equal((await call('POST', '/api/time/set', { id: 'done1', minutes: 0 })).body.totals.done1, 0);
+    assert.equal((await call('POST', '/api/time/set', { id: 'done1', minutes: -3 })).status, 400);
+
     const created = await call('POST', '/api/person', { handle: 'maria', name: 'Μαρία Π.', areas: 'Azure, Άδειες' });
     assert.equal(created.status, 200);
     assert.equal((await call('POST', '/api/person', { handle: 'maria' })).status, 409);

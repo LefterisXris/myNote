@@ -203,6 +203,15 @@ export function createApp({ dataDir, distDir }) {
     return timelog.state();
   });
 
+  route('POST', '/api/time/set', async ({ req }) => {
+    const { id, minutes } = await readJson(req);
+    if (!id) throw new HttpError(400, 'Λείπει το id');
+    const row = index.row(id);
+    // ο χρόνος μετράει στην ημέρα του journal όπου βρίσκεται η γραμμή, αλλιώς σήμερα
+    timelog.setTotal(id, Number(minutes), row?.day || localDate(), row?.text || '');
+    return timelog.state();
+  });
+
   route('GET', '/api/journal/today', () => {
     const date = localDate();
     const rel = journalPath(date);

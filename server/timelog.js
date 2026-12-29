@@ -65,6 +65,28 @@ export function createTimelog(root) {
     append({ id, date, minutes, manual: true, text: text || undefined });
   }
 
+  /**
+   * Ορίζει τον συνολικό χρόνο μιας γραμμής. Το log μένει ημερολόγιο ανά ημέρα:
+   * η αύξηση γράφεται στην ημέρα που δίνεται, η μείωση αφαιρείται από τις πιο πρόσφατες ημέρες που έχουν χρόνο.
+   */
+  function setTotal(id, minutes, date = localDate(), text = '') {
+    if (!Number.isFinite(minutes) || minutes < 0) throw new HttpError(400, 'Μη έγκυρη διάρκεια');
+    const target = Math.round(minutes);
+    const delta = target - (totals[id] || 0);
+    if (delta > 0) append({ id, date, minutes: delta, manual: true, text: text || undefined });
+    if (delta < 0) {
+      const perDay = new Map();
+      for (const e of entries) if (e.id === id && e.date) perDay.set(e.date, (perDay.get(e.date) || 0) + e.minutes);
+      let left = -delta;
+      for (const day of [...perDay.keys()].sort().reverse()) {
+        const take = Math.min(left, Math.max(0, perDay.get(day)));
+        if (take > 0) append({ id, date: day, minutes: -take, manual: true, text: text || undefined });
+        left -= take;
+        if (left <= 0) break;
+      }
+    }
+  }
+
   reload();
-  return { reload, start, stop, add, state: () => ({ active, totals }), entries: () => entries };
+  return { reload, start, stop, add, setTotal, state: () => ({ active, totals }), entries: () => entries };
 }

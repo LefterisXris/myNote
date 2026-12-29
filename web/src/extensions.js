@@ -24,10 +24,11 @@ import {
   STATUS_CYCLE,
   JIRA_RE,
   formatMinutes,
+  durationInput,
   plainText,
 } from '../../shared/rows.js';
 import { api } from './api.js';
-import { getState, refresh, toggleTimer, addTime, ui, today, fold } from './store.js';
+import { getState, refresh, toggleTimer, setTime, ui, today, fold } from './store.js';
 
 const CLEAR = { status: null, priority: false, kind: null };
 
@@ -514,8 +515,38 @@ function tools(id, total, active, hasNote) {
         onClick();
       });
       el.append(b);
+      return b;
     };
-    if (total) button('rt-time', formatMinutes(total), 'Προσθήκη χρόνου', () => addTime(id));
+    // ο χρόνος γράφεται επί τόπου: κλικ, πληκτρολογείς το νέο σύνολο, Enter
+    const timeButton = button(
+      `rt-time${total ? '' : ' empty'}`,
+      total ? formatMinutes(total) : '⏱',
+      'Χρόνος: κλικ για να γράψεις το σύνολο (π.χ. 10, 1h30m, 1:30)',
+      () => {
+        const input = document.createElement('input');
+        input.className = 'rt-input';
+        input.value = total ? durationInput(total) : '';
+        input.placeholder = 'λεπτά';
+        let finished = false;
+        const finish = async (commit) => {
+          if (finished) return;
+          finished = true;
+          const value = input.value.trim();
+          if (commit && value !== '' && value !== (total ? durationInput(total) : '')) await setTime(id, value);
+          if (input.isConnected) input.replaceWith(timeButton);
+          view.focus();
+        };
+        input.addEventListener('keydown', (e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') finish(true);
+          else if (e.key === 'Escape') finish(false);
+        });
+        input.addEventListener('blur', () => finish(true));
+        timeButton.replaceWith(input);
+        input.focus();
+        input.select();
+      },
+    );
     button(
       `rt-timer${active ? ' active' : ''}`,
       active ? '■' : '▶',

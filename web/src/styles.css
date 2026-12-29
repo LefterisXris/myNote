@@ -331,7 +331,7 @@ small { color: var(--muted); font-weight: 400; }
   font-size: 11px;
 }
 .row-tools button { opacity: 0; }
-.doc p:hover .row-tools button, .row-tools .rt-time, .row-tools .active { opacity: 1; }
+.doc p:hover .row-tools button, .row-tools .rt-time:not(.empty), .row-tools .active { opacity: 1; }
 .row-tools button:hover, .task-time button:hover { background: var(--panel-2); color: var(--text); }
 .rt-time { font-variant-numeric: tabular-nums; }
 .rt-timer.active { color: var(--danger) !important; }
@@ -715,3 +715,8 @@ button.tok { cursor: pointer; }
 .search-head button { color: var(--muted); padding: 0 4px; }
 .search-head button:hover { color: var(--danger); }
 .search-panel .palette-list { max-height: 44vh; }
+
+/* ---------- χρόνος επί τόπου */
+.rt-input { width: 64px; height: 22px; padding: 0 5px; font-size: 12px; border: 1px solid var(--accent); border-radius: 5px; text-align: right; font-variant-numeric: tabular-nums; }
+.task .rt-time.empty, .card .rt-time.empty { opacity: 0.45; }
+.task:hover .rt-time.empty, .card:hover .rt-time.empty { opacity: 1; }

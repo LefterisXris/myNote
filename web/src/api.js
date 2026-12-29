@@ -47,7 +47,7 @@ export const api = {
   time: () => call('GET', '/api/time'),
   startTimer: (id, text) => call('POST', '/api/time/start', { id, text }),
   stopTimer: () => call('POST', '/api/time/stop', {}),
-  addTime: (id, minutes) => call('POST', '/api/time/add', { id, minutes }),
+  setTime: (id, minutes) => call('POST', '/api/time/set', { id, minutes }),
 
   today: () => call('GET', '/api/journal/today'),
   newDay: () => call('POST', '/api/journal/new-day', {}),
