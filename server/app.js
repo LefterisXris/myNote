@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createStore, HttpError } from './store.js';
 import { createIndex } from './indexer.js';
 import { createTimelog } from './timelog.js';
-import { ensureDay, capture, localDate, journalPath } from './journal.js';
+import { ensureDay, capture, carryPreview, localDate, journalPath } from './journal.js';
 import { seed, ensureTemplates } from './seed.js';
 import { createReminders } from './reminders.js';
 import { STATUSES, DAY_HEADING_RE } from '../shared/rows.js';
@@ -203,7 +203,13 @@ export function createApp({ dataDir, distDir }) {
     const date = localDate();
     const rel = journalPath(date);
     const lines = index.pages.get(rel)?.lines;
-    return { date, path: rel, pageExists: !!lines, exists: !!lines?.some((l) => DAY_HEADING_RE.exec(l)?.[1] === date) };
+    return {
+      date,
+      path: rel,
+      pageExists: !!lines,
+      exists: !!lines?.some((l) => DAY_HEADING_RE.exec(l)?.[1] === date),
+      carry: carryPreview(store, date),
+    };
   });
   route('POST', '/api/journal/new-day', () => {
     const result = ensureDay(store);

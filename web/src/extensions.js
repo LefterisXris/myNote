@@ -1,7 +1,10 @@
 // Επεκτάσεις του editor: γραμμές-tasks, tokens, εικόνες, @ αναφορές.
 import { Extension, Node, InputRule, mergeAttributes } from '@tiptap/core';
 import { Paragraph } from '@tiptap/extension-paragraph';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
+import { Fragment } from '@tiptap/pm/model';
+import { MultiCursor } from './multicursor.js';
+import { addDays, weekStart, toDate } from '../../shared/dates.js';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { Suggestion } from '@tiptap/suggestion';
 import StarterKit from '@tiptap/starter-kit';
@@ -17,6 +20,8 @@ import {
   MENTION_RE,
   LABEL_RE,
   FOLLOWUP_RE,
+  DUE_RE,
+  STATUS_CYCLE,
   JIRA_RE,
   formatMinutes,
   plainText,
@@ -49,8 +54,9 @@ export function mapRows(editor, fn) {
   return changed;
 }
 
+/** Ctrl+1: χωρίς κατάσταση → backlog → to do → in progress → waiting → done → χωρίς. */
 export const cycleCheckbox = (editor) =>
-  mapRows(editor, (a) => ({ status: !a.status ? 'todo' : a.status === 'done' ? null : 'done' }));
+  mapRows(editor, (a) => ({ status: STATUS_CYCLE[(STATUS_CYCLE.indexOf(a.status ?? null) + 1) % STATUS_CYCLE.length] }));
 export const togglePriority = (editor) => mapRows(editor, (a) => ({ priority: !a.priority }));
 export const cycleKind = (editor) =>
   mapRows(editor, (a) => ({ kind: KINDS[KINDS.indexOf(a.kind) + 1] ?? null }));
@@ -72,26 +78,118 @@ export function ensureRowId(editor) {
   return { id, text: row.node.textContent };
 }
 
-/** Βάζει ή αντικαθιστά το ⏰ημερομηνία στην τρέχουσα γραμμή. Κενή ημερομηνία το αφαιρεί. */
-export function setFollowUp(editor, date) {
+/** Βάζει ή αντικαθιστά ένα token ημερομηνίας (⏰ ή 🎯) στην τρέχουσα γραμμή. Κενή ημερομηνία το αφαιρεί. */
+function setDateToken(editor, symbol, re, date) {
   const row = currentRow(editor);
   if (!row) return;
   const tr = editor.state.tr;
   let found = null;
   row.node.forEach((child, offset) => {
     if (!child.isText || found) return;
-    const m = [...child.text.matchAll(FOLLOWUP_RE)][0];
+    const m = [...child.text.matchAll(re)][0];
     if (m) found = { from: row.pos + 1 + offset + m.index, to: row.pos + 1 + offset + m.index + m[0].length };
   });
   if (found) {
-    if (date) tr.insertText(`⏰${date}`, found.from, found.to);
+    if (date) tr.insertText(`${symbol}${date}`, found.from, found.to);
     else tr.delete(found.from, found.to);
   } else if (date) {
     const end = row.pos + row.node.nodeSize - 1;
     const space = row.node.textContent && !/\s$/.test(row.node.textContent) ? ' ' : '';
-    tr.insertText(`${space}⏰${date}`, end);
+    tr.insertText(`${space}${symbol}${date}`, end);
   }
   editor.view.dispatch(tr);
+}
+export const setFollowUp = (editor, date) => setDateToken(editor, '⏰', FOLLOWUP_RE, date);
+export const setDue = (editor, date) => setDateToken(editor, '🎯', DUE_RE, date);
+
+/** Ctrl+K: link στο επιλεγμένο κείμενο. Χωρίς επιλογή μπαίνει η ίδια η διεύθυνση ως link. */
+export function promptLink(editor) {
+  const current = editor.getAttributes('link').href || '';
+  const input = window.prompt('Διεύθυνση του link (κενό για αφαίρεση):', current);
+  if (input === null) return true;
+  let href = input.trim();
+  if (href && !/^([a-z][a-z0-9+.-]*:|[/#])/i.test(href)) href = `https://${href}`;
+  const chain = editor.chain().focus();
+  if (!href) chain.extendMarkRange('link').unsetLink().run();
+  else if (editor.state.selection.empty && !current) {
+    chain.insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] }).run();
+  } else chain.extendMarkRange('link').setLink({ href }).run();
+  return true;
+}
+
+/** Ctrl+D: αντίγραφο της τρέχουσας γραμμής (ή του στοιχείου λίστας) ακριβώς από κάτω. */
+export function duplicateRow(editor) {
+  const { state, view } = editor;
+  const { $from } = state.selection;
+  if ($from.depth < 1) return false;
+  let depth = 1;
+  for (let d = $from.depth; d > 0; d--) {
+    if ($from.node(d).type.name === 'listItem') {
+      depth = d;
+      break;
+    }
+  }
+  const node = $from.node(depth);
+  const pos = $from.before(depth);
+  const after = pos + node.nodeSize;
+  // το αντίγραφο παίρνει δικό του id από το plugin των γραμμών
+  const tr = state.tr.insert(after, node.copy(node.content));
+  tr.setSelection(TextSelection.near(tr.doc.resolve(after + ($from.pos - pos))));
+  view.dispatch(tr.scrollIntoView());
+  return true;
+}
+
+const WEEKDAY_NAMES = ['Κυριακή', 'Δευτέρα', 'Τρίτη', 'Τετάρτη', 'Πέμπτη', 'Παρασκευή', 'Σάββατο'];
+const DATE_HEADING_RE = /^(\d{4}-\d{2}-\d{2})(?!\d)/;
+
+/**
+ * Προσθέτει ημέρες ως επικεφαλίδες H2, καθεμία με μια κενή γραμμή από κάτω, πάνω από την πιο πρόσφατη ημέρα.
+ * mode 'day': η αμέσως επόμενη ημερομηνία. mode 'week': οι εργάσιμες ως την Παρασκευή, και τρεις διαχωριστικές γραμμές.
+ * Σε σελίδα journal (όνομα YYYY-MM) μπαίνουν μόνο ημέρες του μήνα της.
+ */
+export function insertDays(editor, mode, title = '') {
+  const { state, view } = editor;
+  const { schema, doc } = state;
+  let latest = null;
+  let latestPos = 0;
+  doc.forEach((node, pos) => {
+    const m = node.type.name === 'heading' ? DATE_HEADING_RE.exec(node.textContent) : null;
+    if (m && (!latest || m[1] > latest)) {
+      latest = m[1];
+      latestPos = pos;
+    }
+  });
+  const month = /^\d{4}-\d{2}$/.test(title) ? title : null;
+  const now = today();
+  let start = latest ? addDays(latest, 1) : month && now.slice(0, 7) !== month ? `${month}-01` : now;
+  let dates = [start];
+  if (mode === 'week') {
+    const dow = toDate(start).getDay();
+    if (dow === 6 || dow === 0) start = addDays(weekStart(start), 7);
+    const friday = addDays(weekStart(start), 4);
+    dates = [];
+    for (let d = start; d <= friday; d = addDays(d, 1)) dates.push(d);
+  }
+  if (month) dates = dates.filter((d) => d.slice(0, 7) === month);
+  if (!dates.length) {
+    ui.toast('Ο μήνας αυτής της σελίδας τελείωσε. Συνέχισε στη σελίδα του επόμενου μήνα.');
+    return;
+  }
+  const nodes = [];
+  for (const date of [...dates].reverse()) {
+    nodes.push(schema.nodes.heading.create({ level: 2 }, schema.text(`${date} ${WEEKDAY_NAMES[toDate(date).getDay()]}`)));
+    nodes.push(schema.nodes.paragraph.create());
+  }
+  if (mode === 'week') for (let i = 0; i < 3; i++) nodes.push(schema.nodes.horizontalRule.create());
+  const tr = state.tr.insert(latestPos, Fragment.fromArray(nodes));
+  // ο δρομέας πάει στην κενή γραμμή της πρώτης χρονικά ημέρας
+  let cursor = null;
+  tr.doc.forEach((node, pos) => {
+    if (cursor === null && node.type.name === 'heading' && node.textContent.startsWith(dates[0])) cursor = pos + node.nodeSize + 1;
+  });
+  if (cursor !== null) tr.setSelection(TextSelection.near(tr.doc.resolve(cursor)));
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
 }
 
 // ---------------------------------------------------------------- παράγραφος-γραμμή
@@ -123,6 +221,8 @@ const RowParagraph = Paragraph.extend({
       'Alt-2': run(togglePriority),
       'Alt-3': run(cycleKind),
       'Mod-.': () => this.editor.commands.toggleBulletList(),
+      'Mod-k': () => promptLink(this.editor),
+      'Mod-d': () => duplicateRow(this.editor),
       'Mod-,': () => this.editor.commands.toggleOrderedList(),
       Enter: () => {
         const { $from } = this.editor.state.selection;
@@ -168,7 +268,6 @@ const Image = Node.create({
   name: 'image',
   group: 'block',
   atom: true,
-  draggable: true,
 
   addAttributes() {
     return {
@@ -178,6 +277,12 @@ const Image = Node.create({
         default: null,
         parseHTML: (el) => Number(el.getAttribute('width')) || null,
         renderHTML: (attrs) => (attrs.width ? { width: attrs.width } : {}),
+      },
+      // οριζόντια μετατόπιση σε pixels από το αριστερό άκρο
+      x: {
+        default: null,
+        parseHTML: (el) => Number(el.getAttribute('data-x')) || null,
+        renderHTML: (attrs) => (attrs.x ? { 'data-x': attrs.x } : {}),
       },
     };
   },
@@ -193,6 +298,8 @@ const Image = Node.create({
       const dom = document.createElement('div');
       dom.className = 'image-wrap';
       const img = document.createElement('img');
+      img.draggable = false;
+      img.title = 'Σύρε για μετακίνηση';
       const handle = document.createElement('span');
       handle.className = 'image-handle';
       handle.title = 'Σύρε για αλλαγή μεγέθους';
@@ -201,28 +308,86 @@ const Image = Node.create({
         img.src = current.attrs.src;
         img.alt = current.attrs.alt || '';
         img.style.width = current.attrs.width ? `${current.attrs.width}px` : '';
+        dom.style.marginLeft = current.attrs.x ? `${current.attrs.x}px` : '';
       };
       sync();
+
+      const track = (onMove, onEnd) => {
+        const move = (ev) => onMove(ev);
+        const up = (ev) => {
+          window.removeEventListener('mousemove', move);
+          window.removeEventListener('mouseup', up);
+          onEnd(ev);
+        };
+        window.addEventListener('mousemove', move);
+        window.addEventListener('mouseup', up);
+      };
+
+      // αλλαγή μεγέθους από τη γωνία
       handle.addEventListener('mousedown', (e) => {
         e.preventDefault();
         e.stopPropagation();
         const startX = e.clientX;
         const startW = img.offsetWidth;
-        const move = (ev) => {
-          img.style.width = `${Math.max(40, startW + ev.clientX - startX)}px`;
-        };
-        const up = () => {
-          window.removeEventListener('mousemove', move);
-          window.removeEventListener('mouseup', up);
-          const pos = getPos();
-          if (pos == null) return;
-          editor.view.dispatch(
-            editor.state.tr.setNodeMarkup(pos, null, { ...current.attrs, width: Math.round(img.offsetWidth) }),
-          );
-        };
-        window.addEventListener('mousemove', move);
-        window.addEventListener('mouseup', up);
+        track(
+          (ev) => {
+            img.style.width = `${Math.max(40, startW + ev.clientX - startX)}px`;
+          },
+          () => {
+            const pos = getPos();
+            if (pos == null) return;
+            editor.view.dispatch(
+              editor.state.tr.setNodeMarkup(pos, null, { ...current.attrs, width: Math.round(img.offsetWidth) }),
+            );
+          },
+        );
       });
+
+      // μετακίνηση: οριζόντια ελεύθερα, κάθετα ανάμεσα στις γραμμές
+      img.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const here = getPos();
+        if (here != null) editor.commands.setNodeSelection(here);
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const startLeft = current.attrs.x || 0;
+        let moved = false;
+        track(
+          (ev) => {
+            const dx = ev.clientX - startX;
+            const dy = ev.clientY - startY;
+            if (!moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+            moved = true;
+            dom.classList.add('dragging');
+            dom.style.transform = `translate(${dx}px, ${dy}px)`;
+          },
+          (ev) => {
+            dom.classList.remove('dragging');
+            dom.style.transform = '';
+            const pos = getPos();
+            if (!moved || pos == null) return;
+            const room = (dom.parentElement?.clientWidth || 0) - img.offsetWidth;
+            const x = Math.round(Math.max(0, Math.min(Math.max(0, room), startLeft + ev.clientX - startX)));
+            const tr = editor.state.tr.setNodeMarkup(pos, null, { ...current.attrs, x: x || null });
+            const dy = ev.clientY - startY;
+            if (Math.abs(dy) > img.offsetHeight / 2 + 8) {
+              const at = editor.view.posAtCoords({ left: ev.clientX, top: ev.clientY });
+              const $at = at ? tr.doc.resolve(at.pos) : null;
+              if ($at && $at.depth >= 1) {
+                const target = dy < 0 ? $at.before(1) : $at.after(1);
+                const moving = tr.doc.nodeAt(pos);
+                if (target < pos || target > pos + moving.nodeSize) {
+                  tr.delete(pos, pos + moving.nodeSize);
+                  tr.insert(tr.mapping.map(target), moving);
+                }
+              }
+            }
+            editor.view.dispatch(tr);
+          },
+        );
+      });
+
       return {
         dom,
         update(next) {
@@ -231,7 +396,7 @@ const Image = Node.create({
           sync();
           return true;
         },
-        stopEvent: (e) => e.target === handle,
+        stopEvent: (e) => e.type === 'mousedown',
         ignoreMutation: () => true,
       };
     };
@@ -395,6 +560,7 @@ const TOKENS = [
   [MENTION_RE, (m) => ({ class: 'tok tok-mention', 'data-handle': m[1], title: 'Ctrl+κλικ για την επαφή' })],
   [LABEL_RE, () => ({ class: 'tok tok-label' })],
   [FOLLOWUP_RE, (m) => ({ class: `tok tok-due${m[1] < today() ? ' overdue' : ''}`, title: 'Ημερομηνία follow-up' })],
+  [DUE_RE, (m) => ({ class: `tok tok-deadline${m[1] < today() ? ' overdue' : ''}`, title: 'Προθεσμία' })],
   [JIRA_RE, () => ({ class: 'tok tok-jira' })],
 ];
 
@@ -657,6 +823,7 @@ export function buildExtensions() {
     TextStyle,
     Color,
     Rows,
+    MultiCursor,
   ];
 }
 

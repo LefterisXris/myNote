@@ -7,6 +7,8 @@
 export const STATUS_BY_CHAR = { b: 'backlog', ' ': 'todo', '/': 'doing', w: 'waiting', x: 'done', X: 'done' };
 export const CHAR_BY_STATUS = { backlog: 'b', todo: ' ', doing: '/', waiting: 'w', done: 'x' };
 export const STATUSES = ['backlog', 'todo', 'doing', 'waiting', 'done'];
+/** Η σειρά με την οποία το Ctrl+1 αλλάζει την κατάσταση μιας γραμμής. */
+export const STATUS_CYCLE = [null, 'backlog', 'todo', 'doing', 'waiting', 'done'];
 export const STATUS_LABELS = {
   backlog: 'Backlog',
   todo: 'To do',
@@ -117,6 +119,7 @@ export function indentWidth(line) {
 export const MENTION_RE = /(?<![\p{L}\p{N}_.@/])@([\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*)/gu;
 export const LABEL_RE = /(?<![\p{L}\p{N}_&#/])#([\p{L}][\p{L}\p{N}_-]*)/gu;
 export const FOLLOWUP_RE = /⏰\s?(\d{4}-\d{2}-\d{2})/gu;
+export const DUE_RE = /🎯\s?(\d{4}-\d{2}-\d{2})/gu;
 export const JIRA_RE = /(?<![\p{L}\p{N}_-])([A-Z][A-Z0-9]{1,9}-\d+)(?![\p{L}\p{N}_-])/gu;
 
 function all(re, text) {
@@ -125,10 +128,12 @@ function all(re, text) {
 
 export function extractTokens(text) {
   const followUps = all(FOLLOWUP_RE, text);
+  const dues = all(DUE_RE, text);
   return {
     people: [...new Set(all(MENTION_RE, text).map((h) => h.toLowerCase()))],
     labels: [...new Set(all(LABEL_RE, text).map((l) => l.toLowerCase()))],
     followUp: followUps.length ? followUps[followUps.length - 1] : null,
+    due: dues.length ? dues[dues.length - 1] : null,
     jira: [...new Set(all(JIRA_RE, text))],
   };
 }
@@ -147,7 +152,7 @@ export function plainText(text) {
 /** Κείμενο γραμμής χωρίς #labels και ⏰ημερομηνία, για λίστες όπου αυτά φαίνονται αλλού. */
 export function displayText(text) {
   const clean = text
-    .replace(/⏰\s?\d{4}-\d{2}-\d{2}/gu, '')
+    .replace(/[⏰🎯]\s?\d{4}-\d{2}-\d{2}/gu, '')
     .replace(/(^|\s)#[\p{L}][\p{L}\p{N}_-]*/gu, '$1')
     .replace(/\s+/g, ' ')
     .trim();

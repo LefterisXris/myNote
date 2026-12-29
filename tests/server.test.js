@@ -75,6 +75,20 @@ test('journal: νέα ημέρα μεταφέρει τα ανοιχτά tasks σ
     assert.match(read(jan.path), /^## 2027-01-02 Σάββατο\n- \[ \] ανοιχτό \^bbbb2\n/);
     assert.equal(read(rel).split('\n').slice(0, 2).join('|'), '## 2026-12-30 Τετάρτη|');
 
+    // ημέρες που φτιάχτηκαν από πριν: η σημερινή υπάρχει ήδη, τα ανοιχτά μπαίνουν στο τέλος της πριν από τα διαχωριστικά
+    const feb = journalPath('2027-02-02');
+    fs.mkdirSync(path.dirname(app.store.pageFile(feb)), { recursive: true });
+    fs.writeFileSync(app.store.pageFile(feb), ['## 2027-02-03 Τετάρτη', '', '## 2027-02-02 Τρίτη', 'σημείωση', '', '---', '---', '---', '## 2027-02-01 Δευτέρα', '[ ] από χθες ^gggg7', '[x] έγινε ^hhhh8', ''].join('\n'));
+    const pre = ensureDay(app.store, '2027-02-02');
+    assert.deepEqual([pre.created, pre.moved], [false, 1]);
+    assert.equal(read(feb), ['## 2027-02-03 Τετάρτη', '', '## 2027-02-02 Τρίτη', 'σημείωση', '[ ] από χθες ^gggg7', '', '---', '---', '---', '## 2027-02-01 Δευτέρα', '[x] έγινε ^hhhh8', ''].join('\n'));
+    assert.deepEqual(ensureDay(app.store, '2027-02-02'), { path: feb, created: false, moved: 0 });
+    // νέα ημέρα ανάμεσα σε μελλοντικές και παλιές: μπαίνει πάνω από την αμέσως παλαιότερη
+    fs.writeFileSync(app.store.pageFile(feb), ['## 2027-02-05 Παρασκευή', '', '## 2027-02-01 Δευτέρα', '[x] έγινε ^hhhh8', ''].join('\n'));
+    ensureDay(app.store, '2027-02-03');
+    assert.equal(read(feb), ['## 2027-02-05 Παρασκευή', '', '## 2027-02-03 Τετάρτη', '', '## 2027-02-01 Δευτέρα', '[x] έγινε ^hhhh8', ''].join('\n'));
+    fs.rmSync(app.store.pageFile(feb));
+
     const c = capture(app.store, 'Απάντηση στον Νίκο', '2027-01-02');
     const lines = read(jan.path).split('\n');
     assert.match(lines[c.line], /^\[ \] Απάντηση στον Νίκο \^[a-z0-9]{5}$/);

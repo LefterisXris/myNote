@@ -42,6 +42,7 @@ A task row:
 | Label | `#label` | Starts with a letter; letters, digits, `_`, `-`. Compared in lowercase. |
 | Jira key | `ABC-123` | Detected automatically. |
 | Follow-up | `⏰YYYY-MM-DD` | The date the row needs attention again. |
+| Due date | `🎯YYYY-MM-DD` | The deadline of the task. Independent of the follow-up date; a row can have both. |
 | Row id | `^k3f9a` | Last thing on the line. 4 to 12 characters, `a-z0-9`. |
 
 The order is fixed: marker, status, priority, type, text, id. People, labels, Jira keys and the follow-up date can be anywhere in the text.
@@ -173,7 +174,7 @@ Row objects look the same in every command:
 }
 ```
 
-- `todayRows`: the tasks in today's section. `carryOver`: the open tasks that `new-day` would move, filled only while today's section does not exist.
+- `todayRows`: the tasks in today's section. `carryOver`: the open tasks that `new-day` would move from the most recent earlier day. It can be non-empty even when today's section exists, because days can be created in advance; `new-day` then appends them to today's section. `dueOverdue` and `dueSoon`: open tasks whose deadline (`🎯`) has passed or falls in the next 7 days.
 - `overdue`, `upcoming` (follow-up within 7 days), `waiting`, `priority` cover open tasks in all notebooks, not only the journal.
 - `reminders` has only the ones that are due today or overdue.
 - `yesterday` is the most recent earlier journal day (Friday on a Monday), with the time logged on it.
@@ -236,6 +237,7 @@ Row objects look the same in every command:
 | `set-status <id> <status>` | Changes the status character. | the row |
 | `set-priority <id> on\|off` | Adds or removes `❗`. | the row |
 | `set-followup <id> <YYYY-MM-DD\|none>` | Sets, replaces or removes `⏰date`. | the row |
+| `set-due <id> <YYYY-MM-DD\|none>` | Sets, replaces or removes the deadline `🎯date`. | the row |
 | `add-label <id> <label>` | Appends `#label` if the row does not have it. | the row |
 | `log-time <id> <duration>` | Appends a time entry on today's date (or `--date`). Duration: `45`, `1h30m`, `1.5h`, `1:30`. | `{ id, date, minutes, text, totalMinutes }` |
 | `reminder-add "<text>" --every <n> --unit day\|week\|month\|year [--start D]` | Creates a reminder. | the reminder with `due`, `state` |

@@ -27,16 +27,17 @@ If the command fails because no data folder is found, tell the user and stop.
 
 ### 2. Start the day if needed
 
-If `todayExists` is false:
-- Show the `carryOver` rows (the open tasks of the most recent earlier day) and say they will move to a new section for today at the top of the month page. Done tasks stay where they are.
+If `todayExists` is false, or `carryOver` is not empty (days can be created in advance, so today's section may exist while yesterday's open tasks have not moved yet):
+- Show the `carryOver` rows (the open tasks of the most recent earlier day) and say they will move to today's section, which is created if it does not exist. Done tasks stay where they are.
 - After the user agrees, run `node tools/mynotes.js new-day` and then `agenda` again. From here on use the second output.
 
-If `todayExists` is true, continue with what is already there.
+If `todayExists` is true and `carryOver` is empty, continue with what is already there.
 
 ### 3. Review, briefly
 
 Present a compact overview in this order, skipping empty groups:
 1. `meetingsToday`: meetings and calls already written for today.
+2. `dueOverdue` and `dueSoon`: tasks whose deadline (`🎯`) has passed or is within 7 days. Deadlines are commitments; follow-ups are reminders to look again.
 2. `overdue`: follow-ups whose date has passed. For each, ask: do it today, move the date, or drop it.
 3. `upcoming`: follow-ups in the next 7 days. Mention only the ones due today or tomorrow unless the list is short.
 4. `waiting`: delegated or blocked items. Point out the ones that need a nudge: no follow-up date, or a follow-up date that is overdue.
@@ -76,6 +77,7 @@ Use only these commands, one change each:
 | New task, meeting, email | `node tools/mynotes.js capture "<text>"` (prints the new `id`) |
 | Mark or unmark priority | `node tools/mynotes.js set-priority <id> on` or `off` |
 | Follow-up date | `node tools/mynotes.js set-followup <id> YYYY-MM-DD` or `none` |
+| Deadline | `node tools/mynotes.js set-due <id> YYYY-MM-DD` or `none` |
 | Status (for example delegated, so waiting) | `node tools/mynotes.js set-status <id> waiting` |
 | Reminder done | `node tools/mynotes.js reminder-done <id>` |
 | Order of today's section | `node tools/mynotes.js reorder <id1> <id2> ...` |

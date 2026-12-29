@@ -58,6 +58,10 @@ export default function App() {
   const [sidebar, setSidebar] = useState(() => load('ui.sidebar', 'full')); // full | mini | hidden
   const [pagesOpen, setPagesOpen] = useState(() => load('ui.pages', true));
   const [theme, setTheme] = useState(() => (load('theme', 'light') === 'dark' ? 'dark' : 'light'));
+  const [hideLabels, setHideLabels] = useState(() => load('ui.hideLabels', false));
+  const [hideDone, setHideDone] = useState(() => load('ui.hideDone', false));
+  useEffect(() => localStorage.setItem('ui.hideLabels', JSON.stringify(hideLabels)), [hideLabels]);
+  useEffect(() => localStorage.setItem('ui.hideDone', JSON.stringify(hideDone)), [hideDone]);
   const importRef = useRef(null);
   const saveSummary = useSaveSummary();
 
@@ -139,19 +143,22 @@ export default function App() {
     try {
       await flushAll();
       const info = await api.today();
-      if (!info.exists) {
+      if (!info.exists || info.carry > 0) {
         const ok = window.confirm(
-          `Να ξεκινήσει η ημέρα ${info.date}; Τα ανοιχτά tasks της προηγούμενης ημέρας θα μεταφερθούν στη νέα.`,
+          info.exists
+            ? `Να μεταφερθούν ${info.carry} ανοιχτά tasks από την προηγούμενη ημέρα στη σημερινή (${info.date});`
+            : `Να ξεκινήσει η ημέρα ${info.date}; Τα ανοιχτά tasks της προηγούμενης ημέρας θα μεταφερθούν στη νέα.`,
         );
         if (!ok) {
-          if (info.pageExists) openPage(info.path, { line: 0 });
+          if (info.pageExists) openPage(info.path, { heading: info.date, line: 0 });
           return;
         }
       }
       const result = await api.newDay();
       await refresh('tree');
-      openPage(result.path, { line: 0 });
+      openPage(result.path, { heading: info.date, line: 0 });
       if (result.created) toast(`Νέα ημέρα. Μεταφέρθηκαν ${result.moved} ανοιχτά tasks.`);
+      else if (result.moved) toast(`Μεταφέρθηκαν ${result.moved} ανοιχτά tasks στη σημερινή ημέρα.`);
     } catch (err) {
       toast(err.message);
     }
@@ -160,7 +167,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (e) => {
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+      if (mod && e.shiftKey && !e.altKey && e.code === 'KeyF') {
         e.preventDefault();
         e.stopPropagation();
         setPalette(true);
@@ -258,7 +265,7 @@ export default function App() {
   if (!ready) return <div className="splash">MyNotes</div>;
 
   return (
-    <div className="app">
+    <div className={`app ${hideLabels ? 'hide-labels' : ''} ${hideDone ? 'hide-done' : ''}`}>
       {sidebar === 'hidden' ? (
         <button type="button" className="sidebar-rail" title="Εμφάνιση μενού" onClick={() => setSidebar('full')}>
           »
@@ -297,8 +304,8 @@ export default function App() {
             <button type="button" className={view === 'people' ? 'active' : ''} onClick={() => setView('people')} title="Επαφές">
               <span>👤</span> <span className="label">Επαφές</span>
             </button>
-            <button type="button" onClick={() => setPalette(true)} title="Αναζήτηση (Ctrl+K)">
-              <span>🔍</span> <span className="label">Αναζήτηση</span> <kbd>Ctrl K</kbd>
+            <button type="button" onClick={() => setPalette(true)} title="Αναζήτηση παντού (Ctrl+Shift+F)">
+              <span>🔍</span> <span className="label">Αναζήτηση</span> <kbd>Ctrl ⇧ F</kbd>
             </button>
             <button type="button" onClick={() => setCapture(true)} title="Καταχώριση (Alt+N)">
               <span>＋</span> <span className="label">Καταχώριση</span> <kbd>Alt N</kbd>
@@ -332,6 +339,12 @@ export default function App() {
                 {{ saved: 'Όλα αποθηκευμένα', dirty: 'Αποθήκευση…', error: 'Σφάλμα αποθήκευσης' }[saveSummary]}
               </span>
             </div>
+            <button type="button" className={hideLabels ? 'active' : ''} onClick={() => setHideLabels(!hideLabels)} title="Απόκρυψη ή εμφάνιση των #labels">
+              <span>#</span> <span className="label">{hideLabels ? 'Εμφάνιση labels' : 'Απόκρυψη labels'}</span>
+            </button>
+            <button type="button" className={hideDone ? 'active' : ''} onClick={() => setHideDone(!hideDone)} title="Απόκρυψη ή εμφάνιση των ολοκληρωμένων γραμμών στις σελίδες">
+              <span>✓</span> <span className="label">{hideDone ? 'Εμφάνιση done' : 'Απόκρυψη done'}</span>
+            </button>
             <button type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Αλλαγή θέματος">
               <span>{theme === 'dark' ? '☀' : '🌙'}</span> <span className="label">{theme === 'dark' ? 'Φωτεινό θέμα' : 'Σκούρο θέμα'}</span>
             </button>

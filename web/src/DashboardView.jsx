@@ -157,6 +157,7 @@ function RowList({ rows, empty, showDue }) {
             {row.kind ? `${KIND_EMOJI[row.kind]} ` : ''}
             {displayText(row.text)}
           </span>
+          {showDue && row.due && <span className={`tok tok-deadline ${row.due < t ? 'overdue' : ''}`}>🎯{shortDate(row.due)}</span>}
           {showDue && row.followUp && <span className={`tok tok-due ${row.followUp < t ? 'overdue' : ''}`}>⏰{shortDate(row.followUp)}</span>}
         </button>
       ))}
@@ -234,11 +235,11 @@ export default function DashboardView() {
             <span>Ανοιχτά tasks τώρα</span>
             <strong>{stats.open}</strong>
           </div>
-          <div className={`tile ${stats.overdue.length ? 'alert' : ''}`}>
-            <span>Εκπρόθεσμα follow-ups</span>
+          <div className={`tile ${stats.overdue.length + stats.dueOverdue.length ? 'alert' : ''}`}>
+            <span>Εκπρόθεσμα (προθεσμίες και follow-ups)</span>
             <strong>
-              {stats.overdue.length > 0 && <i className="status-icon">⚠</i>}
-              {stats.overdue.length}
+              {stats.overdue.length + stats.dueOverdue.length > 0 && <i className="status-icon">⚠</i>}
+              {stats.overdue.length + stats.dueOverdue.length}
             </strong>
           </div>
         </div>
@@ -276,6 +277,10 @@ export default function DashboardView() {
           />
         </section>
 
+        <section className="card">
+          <h3>Προθεσμίες <small>εκπρόθεσμες και επόμενες 7 ημέρες</small></h3>
+          <RowList rows={[...stats.dueOverdue, ...stats.dueSoon]} showDue empty="Καμία προθεσμία κοντά." />
+        </section>
         <section className="card">
           <h3>Follow-ups <small>εκπρόθεσμα και επόμενες 7 ημέρες</small></h3>
           <RowList rows={[...stats.overdue, ...stats.upcoming]} showDue empty="Κανένα follow-up σε εκκρεμότητα." />

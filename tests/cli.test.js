@@ -108,6 +108,7 @@ test('cli: agenda πριν και μετά το new-day', withFixture(({ run, jo
   assert.equal(after.todayExists, true);
   assert.deepEqual(ids(after.todayRows), ['rev01', 'wai01', 'eml01', 'nol01']);
   assert.deepEqual(after.carryOver, []);
+  assert.deepEqual(after.dueOverdue, []);
   assert.equal(after.todayRows[0].day, TODAY);
   assert.equal(after.yesterday.date, '2026-12-28');
   assert.deepEqual(allIds(journal()), allIds(JOURNAL_LINES));

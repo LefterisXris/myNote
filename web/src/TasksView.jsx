@@ -41,7 +41,8 @@ function Chips({ row }) {
           ☰
         </button>
       )}
-      {row.followUp && <span className={`tok tok-due ${row.followUp < t ? 'overdue' : ''}`}>⏰{row.followUp}</span>}
+      {row.due && <span className={`tok tok-deadline ${row.due < t && row.status !== 'done' ? 'overdue' : ''}`} title="Προθεσμία">🎯{row.due}</span>}
+      {row.followUp && <span className={`tok tok-due ${row.followUp < t ? 'overdue' : ''}`} title="Follow-up">⏰{row.followUp}</span>}
       {row.labels.map((l) => (
         <span key={l} className="tok tok-label">#{l}</span>
       ))}
@@ -52,7 +53,7 @@ function Chips({ row }) {
 function cleanText(row) {
   // τα tokens εμφανίζονται ως chips, οπότε τα αφαιρούμε από το κείμενο
   return row.text
-    .replace(/⏰\s?\d{4}-\d{2}-\d{2}/gu, '')
+    .replace(/[⏰🎯]\s?\d{4}-\d{2}-\d{2}/gu, '')
     .replace(/(^|\s)#[\p{L}][\p{L}\p{N}_-]*/gu, '$1')
     .replace(/\s+/g, ' ')
     .trim() || row.text;
@@ -119,14 +120,14 @@ export default function TasksView() {
         if (label && !r.labels.includes(label)) return false;
         if (person && !r.people.includes(person)) return false;
         if (needle && !fold(`${r.text} ${r.path}`).includes(needle)) return false;
-        if (range === 'today') return r.day === t || (r.followUp && r.followUp <= t);
-        if (range === 'week') return (r.day && r.day >= ws && r.day <= we) || (r.followUp && r.followUp <= we);
+        if (range === 'today') return r.day === t || (r.followUp && r.followUp <= t) || (r.due && r.due <= t);
+        if (range === 'week') return (r.day && r.day >= ws && r.day <= we) || (r.followUp && r.followUp <= we) || (r.due && r.due <= we);
         return true;
       })
       .sort(
         (a, b) =>
           Number(b.priority) - Number(a.priority) ||
-          (a.followUp || '9').localeCompare(b.followUp || '9') ||
+          (a.due || a.followUp || '9').localeCompare(b.due || b.followUp || '9') ||
           (b.day || '').localeCompare(a.day || '') ||
           a.path.localeCompare(b.path) ||
           a.line - b.line,

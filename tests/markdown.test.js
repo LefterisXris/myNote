@@ -94,7 +94,7 @@ test('rows: parse, format, update', () => {
   assert.equal(formatRow(row), line);
   assert.equal(updateRow(line, { status: 'done' }), '  - [x] ❗ 📞 Κλήση @maria.p #ops ⏰2027-01-05 ^ab12c');
   assert.equal(updateRow('σκέτο κείμενο', { status: 'todo', id: 'zz999' }), '[ ] σκέτο κείμενο ^zz999');
-  assert.deepEqual(extractTokens(row.text), { people: ['maria.p'], labels: ['ops'], followUp: '2027-01-05', jira: [] });
+  assert.deepEqual(extractTokens(row.text), { people: ['maria.p'], labels: ['ops'], followUp: '2027-01-05', due: null, jira: [] });
   assert.deepEqual(extractTokens('mail a@b.com http://x/#frag PROJ-12').people, []);
   assert.deepEqual(extractTokens('mail a@b.com http://x/#frag PROJ-12').labels, []);
   assert.deepEqual(extractTokens('PROJ-12 ok').jira, ['PROJ-12']);

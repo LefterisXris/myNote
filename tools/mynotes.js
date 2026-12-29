@@ -9,7 +9,7 @@ import { createIndex, fold } from '../server/indexer.js';
 import { createTimelog } from '../server/timelog.js';
 import { createReminders } from '../server/reminders.js';
 import { ensureDay, capture, journalPath } from '../server/journal.js';
-import { parseRow, indentWidth, parseDuration, STATUSES, DAY_HEADING_RE, FOLLOWUP_RE, MENTION_RE } from '../shared/rows.js';
+import { parseRow, indentWidth, parseDuration, STATUSES, DAY_HEADING_RE, FOLLOWUP_RE, DUE_RE, MENTION_RE } from '../shared/rows.js';
 import { localDate, toDate, addDays, rangeFor, isoWeek, RANGES } from '../shared/dates.js';
 import { reminderState, UNITS } from '../shared/reminders.js';
 import { timeReport, taskStats } from '../shared/report.js';
@@ -39,6 +39,7 @@ Write:
   set-status <rowId> <${STATUSES.join('|')}>
   set-priority <rowId> <on|off>
   set-followup <rowId> <YYYY-MM-DD|none>
+  set-due <rowId> <YYYY-MM-DD|none>    deadline (🎯), separate from the follow-up date (⏰)
   add-label <rowId> <label>
   log-time <rowId> <duration>         duration: 45, 1h30m, 1.5h, 1:30
   reminder-add "<text>" --every <n> --unit <${UNITS.join('|')}> [--start <date>]
@@ -219,11 +220,13 @@ const commands = {
       journalPath: rel,
       todayExists: todayRows !== null,
       todayRows: todayRows ?? [],
-      carryOver: todayRows === null && prev ? dayRows(ctx, prev.path, prev.date).filter((r) => OPEN.has(r.status)) : [],
+      carryOver: prev ? dayRows(ctx, prev.path, prev.date).filter((r) => OPEN.has(r.status)) : [],
       overdue: stats.overdue,
       upcoming: stats.upcoming,
       waiting: stats.waiting,
       priority: stats.priority,
+      dueOverdue: stats.dueOverdue,
+      dueSoon: stats.dueSoon,
       meetingsToday: (todayRows ?? []).filter((r) => isMeeting(r) && !(r.followUp && r.followUp > today)),
       reminders: remindersWithState(ctx).filter((r) => r.state !== 'upcoming'),
       yesterday: { date: ydate, total: yreport.total, byTask: yreport.byTask },
@@ -299,6 +302,14 @@ const commands = {
     if (value !== 'none') checkDate(value ?? '', 'Follow-up');
     let text = rawText(ctx, row).replace(FOLLOWUP_RE, '').replace(/\s{2,}/g, ' ').trim();
     if (value !== 'none') text += ` ⏰${value}`;
+    return ctx.index.updateRowById(row.id, { text });
+  },
+
+  'set-due'(ctx, [id, value]) {
+    const row = knownRow(ctx, id);
+    if (value !== 'none') checkDate(value ?? '', 'Due date');
+    let text = rawText(ctx, row).replace(DUE_RE, '').replace(/\s{2,}/g, ' ').trim();
+    if (value !== 'none') text += ` 🎯${value}`;
     return ctx.index.updateRowById(row.id, { text });
   },
 

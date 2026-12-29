@@ -105,14 +105,15 @@ function parseBlocks(lines) {
 
     m = IMAGE_RE.exec(s);
     if (m) {
-      out.push({ type: 'image', attrs: { src: m[2], alt: m[1] || null, width: null } });
+      out.push({ type: 'image', attrs: { src: m[2], alt: m[1] || null, width: null, x: null } });
       i++;
       continue;
     }
     m = IMG_TAG_RE.exec(s);
     if (m && attr(m[1], 'src')) {
       const width = Number(attr(m[1], 'width')) || null;
-      out.push({ type: 'image', attrs: { src: attr(m[1], 'src'), alt: attr(m[1], 'alt') || null, width } });
+      const x = Number(attr(m[1], 'data-x')) || null;
+      out.push({ type: 'image', attrs: { src: attr(m[1], 'src'), alt: attr(m[1], 'alt') || null, width, x } });
       i++;
       continue;
     }
@@ -423,8 +424,12 @@ function blockLines(node) {
     case 'horizontalRule':
       return ['---'];
     case 'image': {
-      const { src = '', alt, width } = node.attrs || {};
-      if (width) return [`<img src="${src}" alt="${(alt || '').replace(/"/g, '&quot;')}" width="${Math.round(width)}">`];
+      const { src = '', alt, width, x } = node.attrs || {};
+      if (width || x) {
+        const size = width ? ` width="${Math.round(width)}"` : '';
+        const offset = x ? ` data-x="${Math.round(x)}"` : '';
+        return [`<img src="${src}" alt="${(alt || '').replace(/"/g, '&quot;')}"${size}${offset}>`];
+      }
       return [`![${(alt || '').replace(/[[\]]/g, '')}](${src})`];
     }
     case 'bulletList':

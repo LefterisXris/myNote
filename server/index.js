@@ -12,6 +12,26 @@ const option = (name) => {
   return i !== -1 ? args[i + 1] : undefined;
 };
 
+// Με --log (κρυφή εκκίνηση) τα μηνύματα γράφονται σε αρχείο, αφού δεν υπάρχει παράθυρο για να φανούν.
+if (flag('log')) {
+  const logFile = path.join(appRoot, 'mynotes.log');
+  const write = (level) => (...parts) => {
+    const line = `${new Date().toISOString()} ${level} ${parts.map((p) => (p instanceof Error ? p.stack : String(p))).join(' ')}\n`;
+    try {
+      if (fs.existsSync(logFile) && fs.statSync(logFile).size > 1024 * 1024) fs.rmSync(logFile);
+      fs.appendFileSync(logFile, line);
+    } catch {
+      // το log δεν πρέπει ποτέ να σταματήσει τον server
+    }
+  };
+  console.log = write('info');
+  console.error = write('error');
+  process.on('uncaughtException', (err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
+
 let config = {};
 try {
   config = JSON.parse(fs.readFileSync(path.join(appRoot, 'mynotes.config.json'), 'utf8'));
@@ -81,10 +101,10 @@ function listen(port, attempt = 0) {
 listen(firstPort);
 
 if (flag('auto-exit')) {
-  // κλείνουμε όταν δεν υπάρχει ανοιχτό παράθυρο για πάνω από ένα λεπτό
+  // κλείνουμε περίπου μισό λεπτό αφού κλείσει και το τελευταίο παράθυρο
   let empty = 0;
   setInterval(() => {
     empty = app.everConnected() && app.clientCount() === 0 ? empty + 1 : 0;
-    if (empty >= 4) process.exit(0);
-  }, 20000);
+    if (empty >= 3) process.exit(0);
+  }, 10000);
 }

@@ -10,6 +10,9 @@ import {
   currentRow,
   ensureRowId,
   setFollowUp,
+  setDue,
+  promptLink,
+  insertDays,
   posForLine,
   posForRow,
   posForHeading,
@@ -40,6 +43,7 @@ async function insertTemplate(editor, path, title) {
 
 function Toolbar({ editor, compact, templates, title }) {
   const dateRef = useRef(null);
+  const dueRef = useRef(null);
   if (!editor) return null;
   const row = currentRow(editor);
   const attrs = row?.node.attrs || {};
@@ -57,14 +61,6 @@ function Toolbar({ editor, compact, templates, title }) {
     </button>
   );
   const chain = () => editor.chain().focus();
-  const link = () => {
-    const current = editor.getAttributes('link').href || '';
-    const href = window.prompt('Διεύθυνση (κενό για αφαίρεση):', current);
-    if (href === null) return;
-    if (!href.trim()) chain().extendMarkRange('link').unsetLink().run();
-    else chain().extendMarkRange('link').setLink({ href: href.trim() }).run();
-  };
-
   return (
     <div className="toolbar">
       {btn('B', 'Έντονα (Ctrl+B)', editor.isActive('bold'), () => chain().toggleBold().run(), 'tb-b')}
@@ -89,7 +85,7 @@ function Toolbar({ editor, compact, templates, title }) {
           />
         ))}
       </span>
-      {btn('🔗', 'Link', editor.isActive('link'), link)}
+      {btn('🔗', 'Link (Ctrl+K)', editor.isActive('link'), () => promptLink(editor))}
       {!compact && <span className="sep" />}
       {!compact && btn('H1', 'Επικεφαλίδα 1', editor.isActive('heading', { level: 1 }), () => chain().toggleHeading({ level: 1 }).run())}
       {!compact && btn('H2', 'Επικεφαλίδα 2', editor.isActive('heading', { level: 2 }), () => chain().toggleHeading({ level: 2 }).run())}
@@ -98,7 +94,7 @@ function Toolbar({ editor, compact, templates, title }) {
       {btn('1.', 'Αρίθμηση', editor.isActive('orderedList'), () => chain().toggleOrderedList().run())}
       {btn('{ }', 'Μπλοκ κώδικα', editor.isActive('codeBlock'), () => chain().toggleCodeBlock().run())}
       <span className="sep" />
-      {btn('☑', 'Checkbox (Ctrl+1)', !!attrs.status, () => cycleCheckbox(editor))}
+      {btn('☑', 'Κατάσταση: επόμενη (Ctrl+1)', !!attrs.status, () => cycleCheckbox(editor))}
       {btn('!', 'Προτεραιότητα (Ctrl+2)', !!attrs.priority, () => togglePriority(editor), 'tb-prio')}
       {!compact && (
         <>
@@ -148,6 +144,18 @@ function Toolbar({ editor, compact, templates, title }) {
           editor.commands.focus();
         }}
       />
+      {btn('🎯', 'Προθεσμία (due date)', false, () => dueRef.current?.showPicker?.())}
+      <input
+        ref={dueRef}
+        type="date"
+        className="hidden-date"
+        tabIndex={-1}
+        onChange={(e) => {
+          setDue(editor, e.target.value);
+          e.target.value = '';
+          editor.commands.focus();
+        }}
+      />
       {btn('▶', 'Χρονόμετρο για αυτή τη γραμμή', false, () => {
         const r = ensureRowId(editor);
         if (r) toggleTimer(r.id, r.text);
@@ -156,6 +164,8 @@ function Toolbar({ editor, compact, templates, title }) {
         const r = ensureRowId(editor);
         if (r) ui.openNote(r.id, r.text);
       })}
+      {btn('＋Ημέρα', 'Νέα ημέρα: η επόμενη ημερομηνία ως επικεφαλίδα', false, () => insertDays(editor, 'day', title), 'tb-wide')}
+      {btn('＋Εβδομάδα', 'Νέα εβδομάδα: οι εργάσιμες ημέρες ως την Παρασκευή, με διαχωριστικό', false, () => insertDays(editor, 'week', title), 'tb-wide')}
       {templates.length > 0 && (
         <select
           className="tb-select"

@@ -78,5 +78,8 @@ export function taskStats({ rows, today, from, to }) {
     upcoming: open.filter((r) => r.followUp && r.followUp >= today && r.followUp <= soon).sort(byDue),
     waiting: open.filter((r) => r.status === 'waiting'),
     priority: open.filter((r) => r.priority && r.status !== 'backlog'),
+    // προθεσμίες (🎯), ξεχωριστά από τα follow-ups (⏰)
+    dueOverdue: open.filter((r) => r.due && r.due < today).sort((a, b) => a.due.localeCompare(b.due)),
+    dueSoon: open.filter((r) => r.due && r.due >= today && r.due <= soon).sort((a, b) => a.due.localeCompare(b.due)),
   };
 }
