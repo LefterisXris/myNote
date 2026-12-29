@@ -1,0 +1,274 @@
+# MyNotes data format
+
+Read this before you read or change anything in the MyNotes data folder. The data is the user's real work journal: small mistakes (a changed id, a heading in the wrong place) silently break the link between tasks, time and notes.
+
+## Where the data is
+
+The data folder is resolved in this order: `--data <dir>` on the command line, the `MYNOTES_DATA` environment variable, `dataDir` in `mynotes.config.json` at the app root, then `./data`. `node tools/mynotes.js info` prints the folder in use.
+
+```
+<data>/
+  notebooks/<notebook>/<tab>/<page>.md      pages, always exactly three levels
+  notebooks/Journal/<year>/<YYYY-MM>.md     the journal, one page per month
+  notebooks/Templates/<tab>/<name>.md       page templates, not real content
+  notes/<id>.md                             long notes attached to one row
+  people/<handle>.md                        contacts
+  assets/                                   pasted images
+  timelog.jsonl                             time entries, one JSON object per line
+  reminders.json                            recurring reminders
+  state.json                                the running timer. Never edit.
+  .trash/                                   what the app deleted. Never edit.
+```
+
+The app watches the folder. A change made by a command or an editor shows up in the open app within a second, so there is no need to restart anything. The user may be typing in the same page, so keep edits small and quick.
+
+## Pages and rows
+
+A page is a Markdown file. **One line of the file is one block** in the editor: a paragraph, a heading, a list item or a task. Never wrap a block over several lines and never join two blocks. Sub-items are indented with two spaces under their parent. Fenced code blocks (```` ``` ````) are the exception: their lines are left alone and nothing inside them is a task.
+
+A task row:
+
+```
+- [ ] ❗ 📅 Sync με vendor @maria #project-x ABC-123 ⏰2027-01-05 ^k3f9a
+```
+
+| Part | Syntax | Notes |
+|---|---|---|
+| List marker | `- ` | Optional. `[ ] text` is also a task. Keep whatever the line already has. |
+| Status | `[b]` backlog, `[ ]` todo, `[/]` doing, `[w]` waiting, `[x]` done | A line is a task only if it has a status. |
+| Priority | `❗` | Right after the status. |
+| Type | `📅` meeting, `📞` call, `✉️` email | After the status and priority. No symbol means a plain task. |
+| Person | `@handle` | Lowercase handle of a contact, for example `@maria`, `@g.papadopoulos`. |
+| Label | `#label` | Starts with a letter; letters, digits, `_`, `-`. Compared in lowercase. |
+| Jira key | `ABC-123` | Detected automatically. |
+| Follow-up | `⏰YYYY-MM-DD` | The date the row needs attention again. |
+| Row id | `^k3f9a` | Last thing on the line. 4 to 12 characters, `a-z0-9`. |
+
+The order is fixed: marker, status, priority, type, text, id. People, labels, Jira keys and the follow-up date can be anywhere in the text.
+
+The **row id** is what ties a row to its time entries (`timelog.jsonl`) and its note (`notes/<id>.md`). When a row moves to another day or page it keeps its id. A new task written without an id gets one automatically, from the app or from the next CLI command that runs.
+
+Inline formatting inside the text is normal Markdown plus `<span style="color:#d0342c">…</span>` for colour and `<mark>…</mark>` for highlight. Leave such markup as it is.
+
+## The journal
+
+`notebooks/Journal/<year>/<YYYY-MM>.md` holds one month. Each day is a section that starts with a heading:
+
+```
+## 2026-12-29 Τρίτη
+- [/] ❗ Code review PAY-412 @nikos #payments ^rev01
+  - σχόλια στο PR
+[ ] 📅 10:00 Sync με vendor @maria #project-x ^7r19e
+**Σύνοψη ημέρας:** 6ω 20λ, 5 tasks ολοκληρώθηκαν.
+
+## 2026-12-28 Δευτέρα
+- [x] ❗ Release notes για v2.3 #release ^rel01
+```
+
+- The newest day is at the top of the file. The weekday in the heading is in Greek.
+- A day section ends at the next heading **of any level**. So never put a heading inside a day: use a bold line (`**Σύνοψη:** …`) instead.
+- Starting a new day (`new-day`) creates the section and **moves** the open tasks (backlog, todo, doing, waiting) of the most recent earlier day into it, together with their indented sub-lines. Done tasks and free text stay in the day where they happened. So a done task's day is the day it was finished, and an open task always sits in the latest day.
+- Because open rows move, the day of an open row says nothing about when it was created or when it became waiting.
+
+## Time log
+
+`timelog.jsonl`, one entry per line, append-only:
+
+```
+{"id":"rev01","date":"2026-12-29","minutes":90,"manual":true,"text":"Code review PAY-412 @nikos #payments"}
+```
+
+`id` is the row id, `date` the day the work happened, `minutes` an integer (negative entries are corrections), `text` a copy of the row text for the case the row is deleted later. Entries written by the timer also have `start` and `end`. Add time with `log-time`; do not edit existing lines.
+
+## Reminders
+
+`reminders.json` holds recurring reminders:
+
+```
+{ "reminders": [ { "id": "rem01", "text": "Μηνιαία 1-1 με την ομάδα", "unit": "month", "interval": 1, "start": "2026-11-15", "lastDone": "2026-11-15" } ] }
+```
+
+`unit` is `day`, `week`, `month` or `year`. Occurrences are `start`, `start + interval`, and so on. `lastDone` means every occurrence up to that date is covered. The next due date is computed, not stored. Use the `reminders`, `reminder-add` and `reminder-done` commands instead of editing the file.
+
+## People
+
+`people/<handle>.md`, the file name is the lowercase handle used in `@handle`:
+
+```
+---
+name: Μαρία Παππά
+role: Backend engineer
+team: Payments
+company:
+email: maria@example.com
+phone:
+areas: migrations
+---
+
+Free notes about the person.
+```
+
+Only these seven frontmatter fields exist. A 1-1 page for a person lives in a tab named `1-1` (for example `Team/1-1/Μαρία Παππά.md`), with one dated heading per meeting: `## 2026-12-10 1-1`.
+
+## Templates
+
+Pages under `notebooks/Templates/` are templates the user inserts from the toolbar (`{{date}}` and `{{week}}` are placeholders). They are not content: their rows are not tasks, they get no ids and they never appear in reports. Do not change them unless asked.
+
+## The CLI
+
+`node tools/mynotes.js <command>` from the app root. It works whether the app is running or not. It prints JSON on stdout. On an error it prints one line on stderr and exits with code 1. `--date YYYY-MM-DD` makes any command treat that date as today; `--data <dir>` points it at another data folder.
+
+Row objects look the same in every command:
+
+```json
+{
+  "id": "rev01",
+  "path": "Journal/2026/2026-12.md",
+  "line": 1,
+  "status": "doing",
+  "priority": true,
+  "kind": null,
+  "text": "Code review PAY-412 @nikos #payments",
+  "day": "2026-12-29",
+  "people": ["nikos"],
+  "labels": ["payments"],
+  "followUp": null,
+  "jira": ["PAY-412"]
+}
+```
+
+`path` is relative to `notebooks/`, `line` is the zero-based line in the file, `kind` is `meeting`, `call`, `email` or `null` for a plain task, `day` is the dated heading above the row (or `null`). All durations are in minutes.
+
+### Read commands
+
+| Command | Returns |
+|---|---|
+| `info` | `{ dataDir, today, isoWeek, journalPath, notebooks }`, with every tab and page path. |
+| `agenda` | The state for planning the day, see below. |
+| `day-report` | The day's rows and time, see below. |
+| `time-report --range today\|week\|last-week\|month\|last-month` or `--from D --to D` | `{ isoWeek, from, to, total, trackedDays, averagePerTrackedDay, days, byKind, byLabel, byPerson, byTask, tasks }`. `tasks` is `{ open, byStatus, doneInRange, overdue, upcoming, waiting, priority }`. Weeks start on Monday. |
+| `tasks [--status open\|backlog\|todo\|doing\|waiting\|done] [--notebook <name>]` | Array of rows. |
+| `reminders` | Array of reminders, each with `due`, `days` (negative when late) and `state`: `overdue`, `today` or `upcoming`. |
+| `people` | Array of contacts, see below. |
+| `search "<words>"` | Matches for all words, ignoring case and Greek accents: `{ type: "page"\|"person"\|"line", path, line, text }`. |
+| `labels` | Array of every label in use. |
+
+`agenda`:
+
+```json
+{
+  "today": "2026-12-29",
+  "dataDir": "C:\\Users\\me\\Documents\\MyNotesData",
+  "journalPath": "Journal/2026/2026-12.md",
+  "todayExists": false,
+  "todayRows": [],
+  "carryOver": [ { "id": "rev01", "status": "doing", "text": "Code review PAY-412 @nikos #payments", "…": "…" } ],
+  "overdue": [ { "id": "wai01", "followUp": "2026-12-27", "…": "…" } ],
+  "upcoming": [ { "id": "eml01", "followUp": "2027-01-02", "…": "…" } ],
+  "waiting": [],
+  "priority": [],
+  "meetingsToday": [],
+  "reminders": [ { "id": "rem01", "text": "Μηνιαία 1-1 με την ομάδα", "due": "2026-12-15", "days": -14, "state": "overdue", "…": "…" } ],
+  "yesterday": { "date": "2026-12-28", "total": 150, "byTask": [ { "id": "rel01", "text": "Release notes για v2.3 #release", "minutes": 90, "…": "…" } ] }
+}
+```
+
+- `todayRows`: the tasks in today's section. `carryOver`: the open tasks that `new-day` would move, filled only while today's section does not exist.
+- `overdue`, `upcoming` (follow-up within 7 days), `waiting`, `priority` cover open tasks in all notebooks, not only the journal.
+- `reminders` has only the ones that are due today or overdue.
+- `yesterday` is the most recent earlier journal day (Friday on a Monday), with the time logged on it.
+
+`day-report`:
+
+```json
+{
+  "date": "2026-12-29",
+  "dataDir": "…",
+  "journalPath": "Journal/2026/2026-12.md",
+  "exists": true,
+  "byStatus": { "backlog": [], "todo": [], "doing": [], "waiting": [], "done": [] },
+  "priority": [],
+  "time": {
+    "total": 380,
+    "byTask": [ { "id": "rev01", "text": "…", "minutes": 90, "kind": "task", "status": "done", "labels": ["payments"] } ],
+    "byKind": [ { "key": "task", "minutes": 210 }, { "key": "meeting", "minutes": 150 } ],
+    "byLabel": [ { "key": "payments", "minutes": 165 } ]
+  },
+  "untimed": [],
+  "unlabeled": [],
+  "labels": ["payments", "project-x", "team"]
+}
+```
+
+- `untimed`: rows of that day that are doing or done and have no time logged on that day.
+- `unlabeled`: rows of that day without any `#label`. `labels`: all labels in use, for suggestions.
+- `time` counts every entry logged on that date, including rows that live on other pages.
+
+`people`, one object per contact:
+
+```json
+{
+  "handle": "nikos", "name": "Νίκος Γεωργίου", "role": "QA engineer", "team": "Payments",
+  "company": "", "email": "", "phone": "", "areas": "",
+  "lastMention": "2026-12-29",
+  "lastMeeting": "2026-12-23",
+  "lastOneOnOne": "2026-12-03",
+  "plannedMeetings": [ { "id": "pln01", "text": "1-1 με @nikos ⏰2027-01-08", "status": "todo", "kind": "meeting", "day": "2026-12-29", "path": "…", "line": 1 } ],
+  "openItems": [],
+  "waitingItems": []
+}
+```
+
+- `lastMeeting`: the newest day with a meeting or call row that mentions the person and is done (or is a plain line without a checkbox).
+- `plannedMeetings`: open meeting or call rows that mention them.
+- `lastOneOnOne`: the newest dated heading in their page under a `1-1` tab (the page is named after the person or mentions the handle).
+- `lastMention`: the newest dated section with any line that mentions them. Open rows move forward every day, so this is recent for anyone with an open item.
+- `openItems`, `waitingItems`: open rows that mention them.
+
+### Write commands
+
+| Command | Effect | Prints |
+|---|---|---|
+| `new-day` | Creates today's section and moves the open tasks into it. Does nothing if the section exists. | `{ path, created, moved }` |
+| `capture "<text>"` | Adds `[ ] <text> ^id` at the end of today's section. Creates the section first if it is missing (which also moves open tasks). | `{ path, line, id }` |
+| `add-note "<text>"` | Adds a plain line at the end of the day's section. Refuses headings and tasks. | `{ path, line, text }` |
+| `reorder <id> [<id> …]` | Moves these top-level rows of the day's section, with their sub-lines, to the top in the given order. | `{ path, date, rows }` |
+| `set-status <id> <status>` | Changes the status character. | the row |
+| `set-priority <id> on\|off` | Adds or removes `❗`. | the row |
+| `set-followup <id> <YYYY-MM-DD\|none>` | Sets, replaces or removes `⏰date`. | the row |
+| `add-label <id> <label>` | Appends `#label` if the row does not have it. | the row |
+| `log-time <id> <duration>` | Appends a time entry on today's date (or `--date`). Duration: `45`, `1h30m`, `1.5h`, `1:30`. | `{ id, date, minutes, text, totalMinutes }` |
+| `reminder-add "<text>" --every <n> --unit day\|week\|month\|year [--start D]` | Creates a reminder. | the reminder with `due`, `state` |
+| `reminder-done <id>` | Marks the current occurrence done. | the reminder with the next `due` |
+
+Examples:
+
+```
+$ node tools/mynotes.js new-day
+{ "path": "Journal/2026/2026-12.md", "created": true, "moved": 5 }
+
+$ node tools/mynotes.js capture "📅 10:00 Sync με vendor @maria #project-x"
+{ "path": "Journal/2026/2026-12.md", "line": 7, "id": "7r19e" }
+
+$ node tools/mynotes.js log-time 7r19e 1:00
+{ "id": "7r19e", "date": "2026-12-29", "minutes": 60, "text": "10:00 Sync με vendor @maria #project-x", "totalMinutes": 60 }
+
+$ node tools/mynotes.js log-time zzzz9 30
+mynotes: Unknown row id "zzzz9".        (stderr, exit code 1)
+```
+
+Any command, including the read ones, gives an id to tasks that do not have one yet. That is the only thing a read command writes.
+
+## Editing rules
+
+1. **Never change, remove or reuse an existing `^id`.** Do not copy a line with its id to another place: that creates a duplicate id. Do not write a `^id` anywhere by hand.
+2. **New tasks are written as `[ ] text`** with no id; the id is added automatically. Prefer `capture` for tasks in today's journal section, because it prints the id.
+3. **One block per line.** Do not wrap lines, do not merge lines, keep the indentation of sub-lines.
+4. **Prefer the CLI for anything structured**: status, priority, follow-up, labels, time, reminders, starting a day, reordering a day. Edit Markdown directly only for free text (notes, review pages, the wording of a page).
+5. **No headings inside a journal day section.** A heading of any level ends the section, so everything below it would stop belonging to the day. Use bold text.
+6. **Do not move open tasks between days by hand.** `new-day` does it.
+7. **Never edit `state.json`** or anything in `.trash/`. Do not rewrite existing lines of `timelog.jsonl`.
+8. **A `[ ]` anywhere outside `Templates` is a real task.** In review or summary pages write plain bullets, otherwise the same task exists twice.
+9. **Do not delete the user's lines.** If a task should go away, mark it done or ask the user to delete it in the app, where it goes to the trash.
+10. Text in the data is Greek. Keep the user's wording; do not translate or rephrase rows.
+11. Show the user what you are going to change before you change it, and change only that.
