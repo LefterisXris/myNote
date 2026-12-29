@@ -658,3 +658,7 @@ button.tok { cursor: pointer; }
 .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: var(--panel-2); color: var(--muted); min-width: 96px; text-align: center; }
 .badge.overdue { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); font-weight: 600; }
 .badge.today { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); font-weight: 600; }
+
+/* ---------- ένδειξη συνημμένων σημειώσεων */
+.note-chip { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--accent); color: var(--bg); font-size: 11px; line-height: 16px; font-weight: 700; cursor: pointer; user-select: none; text-decoration: none; vertical-align: 1px; white-space: pre; }
+.note-chip:hover { filter: brightness(1.15); }

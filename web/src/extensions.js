@@ -19,6 +19,7 @@ import {
   FOLLOWUP_RE,
   JIRA_RE,
   formatMinutes,
+  plainText,
 } from '../../shared/rows.js';
 import { api } from './api.js';
 import { getState, refresh, toggleTimer, addTime, ui, today, fold } from './store.js';
@@ -356,7 +357,36 @@ function tools(id, total, active, hasNote) {
       active ? 'Διακοπή χρονομέτρου' : 'Έναρξη χρονομέτρου',
       () => toggleTimer(id, text()),
     );
-    button(`rt-note${hasNote ? ' active' : ''}`, '☰', 'Σημειώσεις γραμμής', () => ui.openNote(id, text()));
+    if (!hasNote) button('rt-note', '☰', 'Προσθήκη σημειώσεων στη γραμμή', () => ui.openNote(id, text()));
+    return el;
+  };
+}
+
+/** Ένδειξη ότι η γραμμή έχει συνημμένες σημειώσεις. Κλικ τις ανοίγει, το ποντίκι δείχνει προεπισκόπηση. */
+function noteChip(id) {
+  return (view, getPos) => {
+    const el = document.createElement('span');
+    el.className = 'note-chip';
+    el.contentEditable = 'false';
+    el.textContent = '☰';
+    el.title = 'Η γραμμή έχει σημειώσεις';
+    let loaded = false;
+    el.addEventListener('mouseenter', async () => {
+      if (loaded) return;
+      loaded = true;
+      try {
+        const { content } = await api.note(id);
+        const preview = content.split('\n').map((l) => plainText(l)).filter(Boolean).slice(0, 8).join('\n');
+        if (preview) el.title = preview;
+      } catch {
+        loaded = false;
+      }
+    });
+    el.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const pos = getPos();
+      ui.openNote(id, pos == null ? '' : view.state.doc.resolve(pos).parent.textContent);
+    });
     return el;
   };
 }
@@ -431,9 +461,19 @@ function rowPlugin() {
               const total = time.totals[a.rowId] || 0;
               const active = time.active?.id === a.rowId;
               const hasNote = noteIds.has(a.rowId);
+              if (hasNote) {
+                decos.push(
+                  Decoration.widget(pos + node.nodeSize - 1, noteChip(a.rowId), {
+                    side: 1,
+                    key: `n|${a.rowId}`,
+                    stopEvent: () => true,
+                    ignoreSelection: true,
+                  }),
+                );
+              }
               decos.push(
                 Decoration.widget(pos + node.nodeSize - 1, tools(a.rowId, total, active, hasNote), {
-                  side: 1,
+                  side: 2,
                   key: `t|${a.rowId}|${total}|${active}|${hasNote}`,
                   stopEvent: () => true,
                   ignoreSelection: true,

@@ -33,8 +33,14 @@ function weekStart() {
 
 function Chips({ row }) {
   const t = today();
+  const hasNote = useStore((s) => s.noteIds).has(row.id);
   return (
     <>
+      {hasNote && (
+        <button type="button" className="note-chip" title="Η γραμμή έχει σημειώσεις" onClick={(e) => { e.stopPropagation(); ui.openNote(row.id, row.text); }}>
+          ☰
+        </button>
+      )}
       {row.followUp && <span className={`tok tok-due ${row.followUp < t ? 'overdue' : ''}`}>⏰{row.followUp}</span>}
       {row.labels.map((l) => (
         <span key={l} className="tok tok-label">#{l}</span>
