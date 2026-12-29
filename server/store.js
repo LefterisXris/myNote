@@ -1,0 +1,290 @@
+// Πρόσβαση στα αρχεία του φακέλου δεδομένων.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+export class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function version(content) {
+  return crypto.createHash('sha1').update(content).digest('hex').slice(0, 12);
+}
+
+const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i;
+
+export function sanitizeName(name) {
+  const clean = String(name ?? '')
+    // eslint-disable-next-line no-control-regex
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/, '');
+  if (!clean || RESERVED.test(clean)) throw new HttpError(400, 'Μη έγκυρο όνομα');
+  return clean.slice(0, 120);
+}
+
+export function safeJoin(base, rel) {
+  const full = path.resolve(base, rel);
+  if (full !== base && !full.startsWith(base + path.sep)) throw new HttpError(400, 'Μη έγκυρη διαδρομή');
+  return full;
+}
+
+export function readText(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
+export function writeAtomic(file, content) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, content);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.renameSync(tmp, file);
+      return;
+    } catch (err) {
+      if (attempt >= 4) {
+        // π.χ. το αρχείο είναι προσωρινά κλειδωμένο από άλλο πρόγραμμα
+        fs.writeFileSync(file, content);
+        fs.rmSync(tmp, { force: true });
+        return;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40);
+    }
+  }
+}
+
+const collator = new Intl.Collator('el', { numeric: true, sensitivity: 'base' });
+
+function listDir(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => !e.name.startsWith('.'));
+  } catch {
+    return [];
+  }
+}
+
+export function createStore(root) {
+  const dirs = {
+    root,
+    notebooks: path.join(root, 'notebooks'),
+    assets: path.join(root, 'assets'),
+    notes: path.join(root, 'notes'),
+    people: path.join(root, 'people'),
+    trash: path.join(root, '.trash'),
+  };
+  for (const d of [dirs.notebooks, dirs.assets, dirs.notes, dirs.people]) fs.mkdirSync(d, { recursive: true });
+
+  const pageFile = (rel) => {
+    if (!rel || !rel.endsWith('.md')) throw new HttpError(400, 'Μη έγκυρη σελίδα');
+    return safeJoin(dirs.notebooks, rel);
+  };
+
+  function tree() {
+    const sorted = (entries, desc) => {
+      const names = entries.map((e) => e.name).sort(collator.compare);
+      return desc ? names.reverse() : names;
+    };
+    return sorted(listDir(dirs.notebooks).filter((e) => e.isDirectory())).map((nb) => {
+      const desc = nb === 'Journal';
+      const nbDir = path.join(dirs.notebooks, nb);
+      return {
+        name: nb,
+        tabs: sorted(listDir(nbDir).filter((e) => e.isDirectory()), desc).map((tab) => ({
+          name: tab,
+          pages: sorted(listDir(path.join(nbDir, tab)).filter((e) => e.isFile() && e.name.endsWith('.md')), desc).map(
+            (file) => ({ name: file.slice(0, -3), path: `${nb}/${tab}/${file}` }),
+          ),
+        })),
+      };
+    });
+  }
+
+  function allPagePaths() {
+    return tree().flatMap((nb) => nb.tabs.flatMap((t) => t.pages.map((p) => p.path)));
+  }
+
+  function readPage(rel) {
+    const content = readText(pageFile(rel));
+    if (content === null) throw new HttpError(404, 'Η σελίδα δεν βρέθηκε');
+    return { path: rel, content, version: version(content) };
+  }
+
+  function writePage(rel, content, baseVersion) {
+    const file = pageFile(rel);
+    const current = readText(file);
+    if (baseVersion !== undefined && baseVersion !== null && current !== null && version(current) !== baseVersion) {
+      throw new HttpError(409, 'Η σελίδα άλλαξε στον δίσκο');
+    }
+    if (current !== content) writeAtomic(file, content);
+    return { path: rel, version: version(content) };
+  }
+
+  /** kind: notebook | tab | page. parent: '' | 'Notebook' | 'Notebook/Tab'. */
+  function create(kind, parent, name) {
+    const clean = sanitizeName(name);
+    const depth = parent ? parent.split('/').length : 0;
+    const expected = { notebook: 0, tab: 1, page: 2 }[kind];
+    if (expected === undefined || depth !== expected) throw new HttpError(400, 'Μη έγκυρη θέση');
+    const rel = (parent ? `${parent}/` : '') + clean + (kind === 'page' ? '.md' : '');
+    const full = safeJoin(dirs.notebooks, rel);
+    if (fs.existsSync(full)) throw new HttpError(409, 'Υπάρχει ήδη κάτι με αυτό το όνομα');
+    if (kind === 'page') writeAtomic(full, '\n');
+    else fs.mkdirSync(full, { recursive: true });
+    return { path: rel };
+  }
+
+  function rename(rel, name) {
+    const from = safeJoin(dirs.notebooks, rel);
+    if (!fs.existsSync(from)) throw new HttpError(404, 'Δεν βρέθηκε');
+    const isPage = rel.endsWith('.md');
+    const parent = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/') + 1) : '';
+    const toRel = parent + sanitizeName(name) + (isPage ? '.md' : '');
+    const to = safeJoin(dirs.notebooks, toRel);
+    if (to.toLowerCase() !== from.toLowerCase() && fs.existsSync(to)) throw new HttpError(409, 'Υπάρχει ήδη κάτι με αυτό το όνομα');
+    fs.renameSync(from, to);
+    return { path: toRel };
+  }
+
+  function movePage(rel, tab) {
+    const from = pageFile(rel);
+    const toRel = `${tab}/${path.basename(rel)}`;
+    const to = pageFile(toRel);
+    if (tab.split('/').length !== 2 || !fs.existsSync(path.dirname(to))) throw new HttpError(400, 'Μη έγκυρο tab');
+    if (fs.existsSync(to)) throw new HttpError(409, 'Υπάρχει ήδη σελίδα με αυτό το όνομα');
+    fs.renameSync(from, to);
+    return { path: toRel };
+  }
+
+  /** Η διαγραφή μεταφέρει στο .trash, δεν σβήνει οριστικά. */
+  function trash(full, label) {
+    if (!fs.existsSync(full)) throw new HttpError(404, 'Δεν βρέθηκε');
+    fs.mkdirSync(dirs.trash, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    fs.renameSync(full, path.join(dirs.trash, `${stamp}__${label.replace(/[\\/]/g, '__')}`));
+  }
+
+  function remove(rel) {
+    if (!rel) throw new HttpError(400, 'Μη έγκυρη διαδρομή');
+    trash(safeJoin(dirs.notebooks, rel), rel);
+  }
+
+  // ---- συνημμένες σημειώσεις γραμμών
+
+  const noteFile = (id) => {
+    if (!/^[a-z0-9]{4,12}$/.test(id)) throw new HttpError(400, 'Μη έγκυρο id');
+    return path.join(dirs.notes, `${id}.md`);
+  };
+
+  function readNote(id) {
+    const content = readText(noteFile(id)) ?? '';
+    return { id, content, version: version(content) };
+  }
+
+  function writeNote(id, content) {
+    const file = noteFile(id);
+    if (content.trim() === '') fs.rmSync(file, { force: true });
+    else if (readText(file) !== content) writeAtomic(file, content);
+    return { id, version: version(content) };
+  }
+
+  function noteIds() {
+    return listDir(dirs.notes)
+      .filter((e) => e.isFile() && e.name.endsWith('.md'))
+      .map((e) => e.name.slice(0, -3));
+  }
+
+  // ---- εικόνες
+
+  const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg' };
+
+  function saveAsset(buffer, contentType) {
+    const ext = EXT[String(contentType).split(';')[0].trim()];
+    if (!ext) throw new HttpError(400, 'Μη υποστηριζόμενος τύπος εικόνας');
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+    const name = `img-${stamp}-${crypto.randomBytes(3).toString('hex')}.${ext}`;
+    fs.writeFileSync(path.join(dirs.assets, name), buffer);
+    return { url: `/assets/${name}` };
+  }
+
+  // ---- επαφές
+
+  const PERSON_FIELDS = ['name', 'role', 'team', 'company', 'email', 'phone', 'areas'];
+  const HANDLE_RE = /^[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u;
+
+  const personFile = (handle) => {
+    if (!HANDLE_RE.test(handle)) throw new HttpError(400, 'Μη έγκυρο handle (γράμματα, αριθμοί, . _ -)');
+    return path.join(dirs.people, `${handle.toLowerCase()}.md`);
+  };
+
+  function parsePerson(handle, content) {
+    const person = { handle, notes: '' };
+    for (const f of PERSON_FIELDS) person[f] = '';
+    const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(content);
+    if (!m) {
+      person.notes = content;
+      return person;
+    }
+    for (const line of m[1].split(/\r?\n/)) {
+      const kv = /^([a-zA-Z_]+):\s*(.*)$/.exec(line);
+      if (kv && PERSON_FIELDS.includes(kv[1])) person[kv[1]] = kv[2].trim();
+    }
+    person.notes = m[2].replace(/^\n+/, '');
+    return person;
+  }
+
+  function people() {
+    return listDir(dirs.people)
+      .filter((e) => e.isFile() && e.name.endsWith('.md'))
+      .map((e) => parsePerson(e.name.slice(0, -3), readText(path.join(dirs.people, e.name)) ?? ''))
+      .sort((a, b) => collator.compare(a.name || a.handle, b.name || b.handle));
+  }
+
+  function readPerson(handle) {
+    const content = readText(personFile(handle));
+    if (content === null) throw new HttpError(404, 'Η επαφή δεν βρέθηκε');
+    return parsePerson(handle.toLowerCase(), content);
+  }
+
+  function writePerson(handle, data, { mustBeNew = false } = {}) {
+    const file = personFile(handle);
+    if (mustBeNew && fs.existsSync(file)) throw new HttpError(409, 'Υπάρχει ήδη επαφή με αυτό το handle');
+    const head = PERSON_FIELDS.map((f) => `${f}: ${String(data[f] ?? '').replace(/\r?\n/g, ' ').trim()}`).join('\n');
+    const notes = String(data.notes ?? '').replace(/\r\n/g, '\n');
+    writeAtomic(file, `---\n${head}\n---\n\n${notes}${notes.endsWith('\n') || !notes ? '' : '\n'}`);
+    return readPerson(handle);
+  }
+
+  function removePerson(handle) {
+    trash(personFile(handle), `people__${handle}.md`);
+  }
+
+  return {
+    dirs,
+    tree,
+    allPagePaths,
+    pageFile,
+    readPage,
+    writePage,
+    create,
+    rename,
+    movePage,
+    remove,
+    readNote,
+    writeNote,
+    noteIds,
+    saveAsset,
+    people,
+    readPerson,
+    writePerson,
+    removePerson,
+  };
+}

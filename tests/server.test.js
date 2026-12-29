@@ -1,0 +1,146 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createApp } from '../server/app.js';
+import { ensureDay, capture, journalPath } from '../server/journal.js';
+
+function tempApp() {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mynotes-'));
+  const app = createApp({ dataDir, distDir: path.join(dataDir, 'dist') });
+  return { app, dataDir, read: (rel) => fs.readFileSync(path.join(dataDir, 'notebooks', rel), 'utf8') };
+}
+
+async function withServer(fn) {
+  const t = tempApp();
+  await new Promise((r) => t.app.server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${t.app.server.address().port}`;
+  const call = async (method, url, body) => {
+    const res = await fetch(base + url, { method, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, body: await res.json() };
+  };
+  try {
+    await fn({ ...t, call });
+  } finally {
+    await t.app.close();
+    fs.rmSync(t.dataDir, { recursive: true, force: true });
+  }
+}
+
+test('journal: νέα ημέρα μεταφέρει τα ανοιχτά tasks στην κορυφή', async () => {
+  const { app, dataDir, read } = tempApp();
+  try {
+    const rel = journalPath('2026-12-29');
+    fs.mkdirSync(path.dirname(app.store.pageFile(rel)), { recursive: true });
+    fs.writeFileSync(app.store.pageFile(rel), [
+      '## 2026-12-29 Τρίτη',
+      '- [x] έγινε ^aaaa1',
+      '- [ ] ανοιχτό ^bbbb2',
+      '  - υπο-σημείωση',
+      '  - [x] υπο-task που έγινε ^cccc3',
+      'ελεύθερο κείμενο',
+      '  - [/] nested σε εξέλιξη ^dddd4',
+      '- [w] περιμένω ^eeee5',
+      '',
+      '## 2026-12-28 Δευτέρα',
+      '- [ ] παλιό που έμεινε ^ffff6',
+      '',
+    ].join('\n'));
+    const r = ensureDay(app.store, '2026-12-30');
+    assert.equal(r.created, true);
+    assert.equal(r.moved, 3);
+    assert.equal(read(rel), [
+      '## 2026-12-30 Τετάρτη',
+      '- [ ] ανοιχτό ^bbbb2',
+      '  - υπο-σημείωση',
+      '  - [x] υπο-task που έγινε ^cccc3',
+      '- [/] nested σε εξέλιξη ^dddd4',
+      '- [w] περιμένω ^eeee5',
+      '',
+      '## 2026-12-29 Τρίτη',
+      '- [x] έγινε ^aaaa1',
+      'ελεύθερο κείμενο',
+      '',
+      '## 2026-12-28 Δευτέρα',
+      '- [ ] παλιό που έμεινε ^ffff6',
+      '',
+    ].join('\n'));
+    assert.equal(ensureDay(app.store, '2026-12-30').created, false);
+
+    // αλλαγή μήνα και έτους: νέα σελίδα, τα ανοιχτά έρχονται από τον προηγούμενο μήνα
+    const jan = ensureDay(app.store, '2027-01-02');
+    assert.equal(jan.path, 'Journal/2027/2027-01.md');
+    assert.equal(jan.moved, 3);
+    assert.match(read(jan.path), /^## 2027-01-02 Σάββατο\n- \[ \] ανοιχτό \^bbbb2\n/);
+    assert.equal(read(rel).split('\n').slice(0, 2).join('|'), '## 2026-12-30 Τετάρτη|');
+
+    const c = capture(app.store, 'Απάντηση στον Νίκο', '2027-01-02');
+    const lines = read(jan.path).split('\n');
+    assert.match(lines[c.line], /^- \[ \] Απάντηση στον Νίκο \^[a-z0-9]{5}$/);
+    assert.equal(c.line, 6);
+  } finally {
+    await app.close();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('api: σελίδες, tasks, αναζήτηση, χρόνος, επαφές', async () => {
+  await withServer(async ({ call, read }) => {
+    const tree = (await call('GET', '/api/tree')).body;
+    assert.deepEqual(tree.map((n) => n.name), ['Backlog', 'Journal', 'Links', 'Responsibilities', 'Team', 'Tools']);
+
+    await call('POST', '/api/fs/create', { kind: 'notebook', parent: '', name: 'Δοκιμή' });
+    await call('POST', '/api/fs/create', { kind: 'tab', parent: 'Δοκιμή', name: 'Tab' });
+    const page = (await call('POST', '/api/fs/create', { kind: 'page', parent: 'Δοκιμή/Tab', name: 'Σελίδα: 1?' })).body;
+    assert.equal(page.path, 'Δοκιμή/Tab/Σελίδα 1.md');
+
+    const loaded = (await call('GET', `/api/page?path=${encodeURIComponent(page.path)}`)).body;
+    const saved = await call('PUT', '/api/page', {
+      path: page.path,
+      baseVersion: loaded.version,
+      content: '- [ ] Μίλα με @maria για Άδειες #hr ⏰2027-01-05\n- [x] έγινε ^done1\nσκέτο\n',
+    });
+    assert.equal(saved.status, 200);
+    // ο server έδωσε id στο task που δεν είχε
+    assert.match(read(page.path), /^- \[ \] Μίλα με @maria για Άδειες #hr ⏰2027-01-05 \^[a-z0-9]{5}\n/);
+
+    const stale = await call('PUT', '/api/page', { path: page.path, baseVersion: loaded.version, content: 'x\n' });
+    assert.equal(stale.status, 409);
+
+    const { rows, labels } = (await call('GET', '/api/rows')).body;
+    const row = rows.find((r) => r.text.startsWith('Μίλα'));
+    assert.deepEqual([row.status, row.people, row.labels, row.followUp], ['todo', ['maria'], ['hr'], '2027-01-05']);
+    assert.ok(labels.includes('hr'));
+
+    const moved = await call('POST', '/api/rows/update', { id: row.id, status: 'waiting' });
+    assert.equal(moved.body.status, 'waiting');
+    assert.match(read(page.path), /^- \[w\] Μίλα/);
+
+    // αναζήτηση χωρίς τόνους
+    const found = (await call('GET', `/api/search?q=${encodeURIComponent('αδειες maria')}`)).body;
+    assert.equal(found.filter((r) => r.type === 'line').length, 1);
+
+    await call('POST', '/api/time/add', { id: row.id, minutes: 45 });
+    await call('POST', '/api/time/start', { id: row.id });
+    const time = (await call('POST', '/api/time/stop')).body;
+    assert.equal(time.active, null);
+    assert.equal(time.totals[row.id], 46);
+
+    const created = await call('POST', '/api/person', { handle: 'maria', name: 'Μαρία Π.', areas: 'Azure, Άδειες' });
+    assert.equal(created.status, 200);
+    assert.equal((await call('POST', '/api/person', { handle: 'maria' })).status, 409);
+    const person = (await call('GET', '/api/person?handle=maria')).body;
+    assert.equal(person.name, 'Μαρία Π.');
+    assert.equal(person.mentions.length, 1);
+    const byTopic = (await call('GET', `/api/search?q=azure`)).body;
+    assert.equal(byTopic.find((r) => r.type === 'person').handle, 'maria');
+
+    await call('PUT', '/api/note', { id: row.id, content: 'σημειώσεις\n' });
+    assert.deepEqual((await call('GET', '/api/notes')).body, [row.id]);
+
+    assert.equal((await call('GET', '/api/page?path=' + encodeURIComponent('../../x.md'))).status, 400);
+    await call('POST', '/api/fs/delete', { path: 'Δοκιμή' });
+    assert.ok(!(await call('GET', '/api/tree')).body.some((n) => n.name === 'Δοκιμή'));
+  });
+});
