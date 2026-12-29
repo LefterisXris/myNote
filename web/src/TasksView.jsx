@@ -220,7 +220,7 @@ export default function TasksView() {
                   <div key={row.id} className={`task ${row.status}`} onClick={() => open(row)}>
                     <Check row={row} />
                     <span className="task-main">
-                      {row.priority && <span className="row-prio">❗</span>}
+                      {row.priority && <span className="row-prio">!</span>}
                       {row.kind && <span className="row-kind">{KIND_EMOJI[row.kind]}</span>}
                       <span className="task-text">{cleanText(row)}</span>
                       <Chips row={row} />
@@ -281,7 +281,7 @@ export default function TasksView() {
                       title="Διπλό κλικ για άνοιγμα · [ και ] για μετακίνηση · Ctrl+Enter για done"
                     >
                       <div className="card-text">
-                        {row.priority && <span className="row-prio">❗</span>}
+                        {row.priority && <span className="row-prio">!</span>}
                         {row.kind && <span className="row-kind">{KIND_EMOJI[row.kind]}</span>}
                         {cleanText(row)}
                       </div>

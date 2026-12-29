@@ -313,7 +313,8 @@ function gutter(attrs) {
     if (attrs.priority) {
       const p = document.createElement('span');
       p.className = 'row-prio';
-      p.textContent = '❗';
+      p.textContent = '!';
+      p.title = 'Προτεραιότητα';
       el.append(p);
     }
     if (attrs.kind) {

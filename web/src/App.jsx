@@ -4,7 +4,7 @@ import TasksView from './TasksView.jsx';
 import PeopleView from './PeopleView.jsx';
 import { Palette, CaptureDialog, NoteWindow } from './Overlays.jsx';
 import { api } from './api.js';
-import { useStore, refresh, connect, ui, flushAll, stopTimer } from './store.js';
+import { useStore, refresh, connect, ui, flushAll, stopTimer, useSaveSummary, hasUnsaved } from './store.js';
 
 const load = (key, fallback) => {
   try {
@@ -52,6 +52,18 @@ export default function App() {
   const [pagesOpen, setPagesOpen] = useState(() => load('ui.pages', true));
   const [theme, setTheme] = useState(() => (load('theme', 'light') === 'dark' ? 'dark' : 'light'));
   const importRef = useRef(null);
+  const saveSummary = useSaveSummary();
+
+  // προειδοποίηση μόνο αν κλείνει η εφαρμογή με κάτι που δεν έχει αποθηκευτεί
+  useEffect(() => {
+    const warn = (e) => {
+      if (!hasUnsaved()) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
   const nonce = useRef(0);
   const elapsed = useElapsed(time.active?.start);
 
@@ -278,6 +290,12 @@ export default function App() {
             ))}
           </div>
           <nav className="nav sidebar-foot">
+            <div className={`save-summary ${saveSummary}`} title="Κατάσταση αποθήκευσης">
+              <span className="save-dot" />
+              <span className="label">
+                {{ saved: 'Όλα αποθηκευμένα', dirty: 'Αποθήκευση…', error: 'Σφάλμα αποθήκευσης' }[saveSummary]}
+              </span>
+            </div>
             <button type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Αλλαγή θέματος">
               <span>{theme === 'dark' ? '☀' : '🌙'}</span> <span className="label">{theme === 'dark' ? 'Φωτεινό θέμα' : 'Σκούρο θέμα'}</span>
             </button>

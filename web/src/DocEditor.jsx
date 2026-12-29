@@ -14,7 +14,7 @@ import {
   posForRow,
   rowKey,
 } from './extensions.js';
-import { subscribe, fileListeners, flushers, toggleTimer, ui } from './store.js';
+import { subscribe, fileListeners, flushers, toggleTimer, ui, setSaveState } from './store.js';
 
 const COLORS = ['#d0342c', '#d9730d', '#1f8a4c', '#1d6fd6', '#8e44ad', '#7a7f87'];
 
@@ -79,7 +79,7 @@ function Toolbar({ editor, compact }) {
       {btn('{ }', 'Μπλοκ κώδικα', editor.isActive('codeBlock'), () => chain().toggleCodeBlock().run())}
       <span className="sep" />
       {btn('☑', 'Checkbox (Ctrl+1)', !!attrs.status, () => cycleCheckbox(editor))}
-      {btn('❗', 'Προτεραιότητα (Ctrl+2)', !!attrs.priority, () => togglePriority(editor))}
+      {btn('!', 'Προτεραιότητα (Ctrl+2)', !!attrs.priority, () => togglePriority(editor), 'tb-prio')}
       {!compact && (
         <>
       <select
@@ -148,7 +148,11 @@ function Toolbar({ editor, compact }) {
  * jump: { line?, rowId?, nonce } για μετάβαση σε γραμμή.
  */
 export default function DocEditor({ source, jump, compact = false }) {
-  const [status, setStatus] = useState('loading');
+  const [status, setStatusLocal] = useState('loading');
+  const setStatus = (next) => {
+    setStatusLocal(next);
+    setSaveState(source.key, next);
+  };
   const [conflict, setConflict] = useState(null);
   const session = useRef({ baseline: null, current: null, version: null, timer: null, saving: false, again: false, loaded: false });
   const extensions = useMemo(() => buildExtensions(), []);
@@ -260,6 +264,7 @@ export default function DocEditor({ source, jump, compact = false }) {
         if (result) {
           s.version = result.version;
           s.baseline = md;
+          if (alive && s.current === md) setStatus('saved');
         }
       }
     };
@@ -274,6 +279,7 @@ export default function DocEditor({ source, jump, compact = false }) {
     return () => {
       alive = false;
       flush();
+      setSaveState(source.key, null);
       fileListeners.delete(onFiles);
       flushers.delete(flush);
       window.removeEventListener('beforeunload', flush);
@@ -299,13 +305,10 @@ export default function DocEditor({ source, jump, compact = false }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, jump?.nonce, status === 'loading']);
 
-  const labels = { loading: 'Φόρτωση…', dirty: 'Μη αποθηκευμένο', saving: 'Αποθήκευση…', saved: 'Αποθηκεύτηκε', error: 'Σφάλμα αποθήκευσης' };
-
   return (
     <div className={`editor ${compact ? 'compact' : ''}`}>
       <div className="editor-head">
         <Toolbar editor={editor} compact={compact} />
-        <span className={`save-state ${status}`}>{labels[status]}</span>
       </div>
       {conflict && (
         <div className="conflict">

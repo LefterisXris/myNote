@@ -261,7 +261,15 @@ small { color: var(--muted); font-weight: 400; }
 .doc p[data-status='backlog'] { color: var(--muted); }
 .row-gutter { user-select: none; text-decoration: none; display: inline-block; }
 .doc p[data-status] .row-gutter .row-check { position: absolute; left: 2px; top: 4px; }
-.row-prio, .row-kind { margin-right: 4px; font-size: 0.92em; }
+.row-kind { margin-right: 4px; font-size: 0.92em; }
+.row-prio { color: var(--danger); font-weight: 800; margin-right: 5px; }
+.tb-prio { color: var(--danger); font-weight: 800; }
+.save-summary { display: flex; align-items: center; gap: 8px; padding: 4px 10px 6px; font-size: 12px; color: var(--muted); }
+.save-dot { width: 8px; height: 8px; margin: 0 5px; border-radius: 50%; background: var(--ok); flex-shrink: 0; }
+.save-summary.dirty .save-dot { background: var(--warn); }
+.save-summary.error .save-dot { background: var(--danger); }
+.save-summary.error { color: var(--danger); }
+.sidebar.mini .save-summary { justify-content: center; padding: 4px 0 6px; }
 
 .row-check {
   display: inline-block;

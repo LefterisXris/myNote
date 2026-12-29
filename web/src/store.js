@@ -112,3 +112,27 @@ export async function addTime(id) {
     ui.toast(err.message);
   }
 }
+
+// ---- κατάσταση αποθήκευσης όλων των ανοιχτών editors και φορμών
+const saveStates = new Map();
+const saveListeners = new Set();
+let saveSummary = 'saved';
+
+export function setSaveState(key, status) {
+  if (status === null || status === 'loading') saveStates.delete(key);
+  else saveStates.set(key, status);
+  const all = [...saveStates.values()];
+  const next = all.includes('error') ? 'error' : all.some((s) => s === 'dirty' || s === 'saving') ? 'dirty' : 'saved';
+  if (next === saveSummary) return;
+  saveSummary = next;
+  for (const l of saveListeners) l();
+}
+export const hasUnsaved = () => saveSummary !== 'saved';
+export const useSaveSummary = () =>
+  useSyncExternalStore(
+    (l) => {
+      saveListeners.add(l);
+      return () => saveListeners.delete(l);
+    },
+    () => saveSummary,
+  );

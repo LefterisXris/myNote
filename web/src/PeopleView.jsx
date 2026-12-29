@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
-import { useStore, refresh, ui, fold } from './store.js';
+import { useStore, refresh, ui, fold, setSaveState } from './store.js';
 import { KIND_EMOJI } from '../../shared/rows.js';
 
 const FIELDS = [
@@ -17,7 +17,7 @@ const STATUS_ICONS = { todo: '☐', doing: '◐', waiting: '⏸', backlog: '▫'
 function PersonCard({ handle }) {
   const tick = useStore((s) => s.tick);
   const [person, setPerson] = useState(null);
-  const [saved, setSaved] = useState(true);
+  const setSaved = (ok) => setSaveState(`person:${handle}`, ok ? null : 'dirty');
   const timer = useRef(null);
   const latest = useRef(null);
 
@@ -49,7 +49,7 @@ function PersonCard({ handle }) {
       ui.toast(err.message);
     }
   };
-  useEffect(() => () => { flush(); }, [handle]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { flush().then(() => setSaved(true)); }, [handle]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!person) return <div className="empty">Φόρτωση…</div>;
 
@@ -75,7 +75,6 @@ function PersonCard({ handle }) {
       <div className="person-head">
         <h1>{person.name || `@${handle}`}</h1>
         <span className="tok tok-mention">@{handle}</span>
-        <span className={`save-state ${saved ? 'saved' : 'dirty'}`}>{saved ? 'Αποθηκεύτηκε' : 'Αποθήκευση…'}</span>
         <button type="button" className="danger" onClick={remove}>Διαγραφή</button>
       </div>
       <div className="person-form">
