@@ -12,7 +12,7 @@ const SAMPLE = `## 2026-12-29 Τρίτη
   - [b] nested task ^dddd4
 
 Ελεύθερο κείμενο με [link](https://example.com/a_b) και <mark>highlight</mark> και <span style="color:#c0392b">χρώμα</span>.
-Διαδρομή C:\\Users\\tsita\\notes και snake_case_name και 2 * 3 * 4.
+Διαδρομή C:\\Users\\me\\notes και snake_case_name και 2 * 3 * 4.
 **bold** ***bold-italic*** τέλος, \`code with * and _\`, <u>υπογράμμιση</u>
 1. πρώτο
 2. δεύτερο
