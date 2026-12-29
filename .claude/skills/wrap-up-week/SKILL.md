@@ -14,7 +14,8 @@ Talk to the user in Greek and write the review page in Greek. Keep the data as i
 - First read `docs/data-format.md`. It defines the row syntax and the editing rules.
 - Get data with `node tools/mynotes.js <command>` (run from the app root).
 - Never change or reuse a `^id`, and never write a `^id` in a review page.
-- Before creating or changing any file, show the user the content or the change and wait for a yes.
+- Before creating or changing any file, show the user the content or the change and wait for a yes. One exception you do not need to ask about: any command, even a read one, adds a `^id` to task lines that do not have one yet. This is expected.
+- A review that runs before the week is over has partial numbers. Say so once, do not treat it as a problem.
 - Change only what was agreed.
 
 ## Steps
@@ -32,7 +33,7 @@ Run:
 From the time report compute and show:
 - Total hours (`total` is in minutes), tracked days, average per tracked day.
 - Hours per type (`byKind`) with percentages.
-- Hours per label (`byLabel`), top entries, and the share with no label.
+- Hours per label (`byLabel`), top entries, and the share with no label: that is the `byLabel` entry whose key is `(χωρίς label)`, absent when all tracked time is labelled. A task with two labels counts in both, so label shares can add up to more than 100%.
 - Top tasks by time (`byTask`).
 - Tasks done in the week (`tasks.doneInRange`) and their count.
 - Open tasks (`tasks.open`), overdue follow-ups (`tasks.overdue`, count and list), open priority rows (`tasks.priority`).
@@ -53,7 +54,7 @@ If the `Responsibilities` notebook does not exist, skip the comparison and just 
 
 ### 5. Delegation check
 
-From `people`, list per person the `waitingItems` (things the user waits for from them) and the number of `openItems`. For each waiting item show its follow-up date if it has one.
+From `people`, list per person the `waitingItems` (things the user waits for from them) and the number of `openItems`. For each waiting item show its follow-up date if it has one: take it from the row with the same `id` in `time-report` under `tasks.waiting` (field `followUp`). `openItems` already includes the waiting rows, so report "N open, of which M waiting", not two separate counts.
 
 The data does not record when a row became waiting. Estimate the age from: an overdue follow-up date, the same item appearing in last week's review page (`Reviews/Weekly/`), or ask the user. Suggest for each: nudge now, set a follow-up date (`node tools/mynotes.js set-followup <id> YYYY-MM-DD`), or take it back (`set-status <id> todo`). Apply after confirmation.
 

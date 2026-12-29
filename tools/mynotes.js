@@ -224,7 +224,7 @@ const commands = {
       upcoming: stats.upcoming,
       waiting: stats.waiting,
       priority: stats.priority,
-      meetingsToday: (todayRows ?? []).filter(isMeeting),
+      meetingsToday: (todayRows ?? []).filter((r) => isMeeting(r) && !(r.followUp && r.followUp > today)),
       reminders: remindersWithState(ctx).filter((r) => r.state !== 'upcoming'),
       yesterday: { date: ydate, total: yreport.total, byTask: yreport.byTask },
     };

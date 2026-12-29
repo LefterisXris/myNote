@@ -14,7 +14,7 @@ Talk to the user in Greek and write the review page in Greek. Keep the data as i
 - First read `docs/data-format.md`. It defines the row syntax and the editing rules.
 - Get and change data with `node tools/mynotes.js <command>` (run from the app root).
 - Never change or reuse a `^id`, and never write a `^id` in a review page.
-- Before any write command and before creating or changing any file, show the user what will change and wait for a yes.
+- Before any write command and before creating or changing any file, show the user what will change and wait for a yes. One exception you do not need to ask about: any command, even a read one, adds a `^id` to task lines that do not have one yet. This is expected.
 - Change only what was agreed.
 
 ## Steps
@@ -30,14 +30,15 @@ Run:
 
 ### 2. Time
 
-Summarize from the time report: total hours (`total` is in minutes), tracked days, hours per type (`byKind`) and per label (`byLabel`) with percentages, top tasks (`byTask`), tasks done (`tasks.doneInRange`), overdue follow-ups (`tasks.overdue`). If earlier weekly reviews exist under `Reviews/Weekly/`, read the ones of this month and reuse their highlights.
+Summarize from the time report: total hours (`total` is in minutes), tracked days, hours per type (`byKind`) and per label (`byLabel`) with percentages, top tasks (`byTask`), tasks done (`tasks.doneInRange`), overdue follow-ups (`tasks.overdue`). If earlier weekly reviews exist under `Reviews/Weekly/`, read the ones of this month and reuse their highlights. The file names are ISO weeks, so match them by the date range in the first heading of each page; a week that spans two months belongs to both.
 
 ### 3. Meetings to organize
 
 This is the main purpose of the monthly review.
 
 - Ask once who the direct reports are if the contacts do not make it clear (the `team` and `role` fields help). Remember the answer for the rest of the session.
-- For each team member look at `lastOneOnOne` (the newest dated heading in their page under a `1-1` tab), `lastMeeting` (the newest day with a finished meeting or call row that mentions them) and `plannedMeetings` (open meeting rows that mention them). A person with neither date inside the month and nothing planned has probably not had a 1:1. `lastMeeting` counts any meeting that mentions them, so confirm with the user instead of asserting.
+- For each team member look at `lastOneOnOne` (the newest dated heading in their page under a `1-1` tab), `lastMeeting` (the newest day with a finished meeting or call row that mentions them) and `plannedMeetings` (open meeting rows that mention them). A person with neither date inside the month and nothing planned has probably not had a 1:1. Both dates are hints: `lastMeeting` counts any meeting that mentions them, and `lastOneOnOne` counts a dated heading even if the section under it is still an empty template. Confirm with the user instead of asserting.
+- Scheduling is about the coming month: propose a 1:1 for every direct report, and put first the people who had none in the month being closed.
 - Show a table: person, last 1-1, last meeting, planned, open items, waiting items. Mark who needs a 1:1.
 - Ask about other periodic meetings worth scheduling next month (team retrospective, stakeholder sync, vendor review).
 
@@ -51,7 +52,7 @@ Open items of the person (`openItems`) are good agenda points: mention them, do 
 
 From `reminders` show: overdue and due today first, then the rest with their next `due` date and recurrence (`interval`, `unit`).
 
-- For overdue ones ask whether they were done: `node tools/mynotes.js reminder-done <id>`.
+- For the ones that are overdue or due today ask whether they were done: `node tools/mynotes.js reminder-done <id>`.
 - Suggest new recurring reminders when the month shows a pattern that is handled by memory today, for example monthly 1:1s, a quarterly review, license renewals. After confirmation:
   `node tools/mynotes.js reminder-add "<text>" --every <n> --unit day|week|month|year --start YYYY-MM-DD`
 
@@ -61,9 +62,9 @@ Read the pages of the `Responsibilities` notebook (paths are in the `info` outpu
 
 ### 6. Backlog
 
-From `tasks --notebook Backlog` (and `node tools/mynotes.js tasks --status backlog` for backlog rows elsewhere) show the items, oldest pages first. For each group ask: promote, keep, or drop.
+From `tasks --notebook Backlog` (and `node tools/mynotes.js tasks --status backlog` for backlog rows elsewhere) show the items in the order they are listed (the data has no age for backlog rows). For each group ask: promote, keep, or drop.
 
-- Promote: `node tools/mynotes.js set-status <id> todo`, optionally `set-followup <id> YYYY-MM-DD`.
+- Promote: `node tools/mynotes.js set-status <id> todo` and always `set-followup <id> YYYY-MM-DD` with a date the user picks. The row stays in its Backlog page and does not move with the daily journal, so the follow-up date is what brings it back into daily planning.
 - Keep: no change.
 - Drop: do not delete lines yourself. Tell the user which rows to delete in the app, or mark them done if he prefers: `set-status <id> done`.
 
