@@ -369,3 +369,77 @@ test('cli: φάκελος χωρίς notebooks δίνει καθαρό σφάλ�
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('cli: set-due και προθεσμίες στην agenda', withFixture(({ run, raw, journal }) => {
+  assert.equal(run('set-due', 'eml01', '2026-12-20', '--date', TODAY).due, '2026-12-20');
+  assert.equal(run('set-due', 'nol01', '2027-01-02', '--date', TODAY).due, '2027-01-02');
+  assert.ok(journal().includes('- [ ] ✉️ Απάντηση στον vendor ⏰2027-01-02 🎯2026-12-20 ^eml01'));
+  const agenda = run('agenda', '--date', TODAY);
+  assert.deepEqual(ids(agenda.dueOverdue), ['eml01']);
+  assert.deepEqual(ids(agenda.dueSoon), ['nol01']);
+  assert.equal(run('set-due', 'eml01', 'none', '--date', TODAY).due, null);
+  assert.ok(journal().includes('- [ ] ✉️ Απάντηση στον vendor ⏰2027-01-02 ^eml01'));
+  assert.equal(raw('set-due', 'eml01', '2026-02-31').status, 1);
+}));
+
+test('cli: set-time ορίζει το σύνολο, note και note-add', withFixture(({ run, raw, read }) => {
+  assert.equal(run('set-time', 'rev01', '1h').totalMinutes, 60);
+  assert.equal(run('set-time', 'rev01', '20').totalMinutes, 20);
+  assert.equal(run('set-time', 'nol01', '0').totalMinutes, 0);
+  const perDay = {};
+  for (const line of read('timelog.jsonl').trim().split('\n')) {
+    const e = JSON.parse(line);
+    if (e.id === 'rev01') perDay[e.date] = (perDay[e.date] || 0) + e.minutes;
+  }
+  assert.deepEqual(perDay, { '2026-12-28': 20 });
+  assert.equal(raw('set-time', 'rev01', 'πολύ').status, 1);
+
+  assert.equal(run('note', 'rev01').content, '');
+  run('note-add', 'rev01', 'πρώτη γραμμή');
+  assert.equal(run('note-add', 'rev01', 'δεύτερη').content, 'πρώτη γραμμή\nδεύτερη\n');
+  assert.equal(read('notes/rev01.md'), 'πρώτη γραμμή\nδεύτερη\n');
+  assert.equal(raw('note-add', 'zzzz9', 'x').status, 1);
+}));
+
+test('cli: reminder-update, reminder-remove και person-set', withFixture(({ run, raw, read }) => {
+  const updated = run('reminder-update', 'rem01', '--text', 'Μηνιαία 1-1', '--every', '2', '--date', TODAY);
+  assert.deepEqual([updated.text, updated.interval, updated.unit], ['Μηνιαία 1-1', 2, 'month']);
+  assert.equal(raw('reminder-update', 'rem01').status, 1);
+  assert.deepEqual(run('reminder-remove', 'rem02'), { removed: 'rem02' });
+  assert.deepEqual(run('reminders', '--date', TODAY).map((r) => r.id), ['rem01']);
+  assert.equal(raw('reminder-remove', 'nope').status, 1);
+
+  const created = run('person-set', '@Eleni', '--name', 'Ελένη Δ.', '--role', 'Frontend lead', '--areas', 'Angular');
+  assert.deepEqual([created.handle, created.created, created.role], ['eleni', true, 'Frontend lead']);
+  const changed = run('person-set', 'maria', '--team', 'Orion');
+  assert.deepEqual([changed.created, changed.team, changed.role, changed.name], [false, 'Orion', 'Backend engineer', 'Μαρία Παππά']);
+  assert.match(read('people/maria.md'), /Σημειώσεις/);
+  assert.equal(raw('person-set', 'maria').status, 1);
+}));
+
+test('cli: πίνακες, λίστα, φίλτρο, προσθήκη, αλλαγή, διαγραφή', withFixture(({ dir, run, raw, read }) => {
+  const rel = 'Links/Γενικά/Links.table.json';
+  const file = path.join(dir, 'notebooks', rel);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, '{\n  "columns": ["Τίτλος","URL","Κατηγορία"],\n  "rows": [\n    ["Πύλη Azure","https://portal.azure.com","azure"]\n  ]\n}\n');
+  assert.deepEqual(run('tables'), [{ path: rel, name: 'Links', columns: ['Τίτλος', 'URL', 'Κατηγορία'], rows: 1 }]);
+  assert.deepEqual(run('table-add', 'Links', 'Grafana', 'https://grafana.example.com'), { path: rel, row: 1, cells: ['Grafana', 'https://grafana.example.com', ''] });
+  assert.deepEqual(run('table', 'links', '--filter', 'πυλη').rows, [{ row: 0, cells: ['Πύλη Azure', 'https://portal.azure.com', 'azure'] }]);
+  assert.deepEqual(run('table-set', rel, '1', 'κατηγορια', 'monitoring').cells, ['Grafana', 'https://grafana.example.com', 'monitoring']);
+  assert.equal(read(`notebooks/${rel}`), '{\n  "columns": ["Τίτλος","URL","Κατηγορία"],\n  "rows": [\n    ["Πύλη Azure","https://portal.azure.com","azure"],\n    ["Grafana","https://grafana.example.com","monitoring"]\n  ]\n}\n');
+  assert.equal(run('table-remove', 'Links', '0').rows, 1);
+  assert.equal(run('search', 'grafana').find((r) => r.type === 'table').path, rel);
+  for (const bad of [['table', 'Άγνωστος'], ['table-set', 'Links', '9', 'URL', 'x'], ['table-set', 'Links', '0', 'Άλλη', 'x'], ['table-add', 'Links', 'a', 'b', 'c', 'd']]) assert.equal(raw(...bad).status, 1, bad.join(' '));
+}));
+
+test('cli: context δίνει ό,τι έγραψε ο χρήστης στο notebook Me, χωρίς τις ερωτήσεις-οδηγούς', withFixture(({ dir, run }) => {
+  assert.deepEqual(run('context'), { notebook: 'Me', filled: false, pages: [] });
+  const file = path.join(dir, 'notebooks', 'Me', 'Context', '1 Ποιος είμαι.md');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, '# Ποιος είμαι\n*Γράψε ελεύθερα.*\n\n## Ρόλος\n*Τι ρόλο έχω;*\nTeam lead 9 engineers στο project Orion.\n');
+  fs.writeFileSync(path.join(path.dirname(file), '2 Στόχοι.md'), '# Στόχοι\n\n## Φέτος\n*Τι θέλω να πετύχω;*\n');
+  const context = run('context');
+  assert.equal(context.filled, true);
+  assert.deepEqual(context.pages.map((p) => [p.title, p.filled]), [['1 Ποιος είμαι', true], ['2 Στόχοι', false]]);
+  assert.equal(context.pages[0].content, '# Ποιος είμαι\n\n## Ρόλος\nTeam lead 9 engineers στο project Orion.');
+}));

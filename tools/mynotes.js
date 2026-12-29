@@ -13,6 +13,7 @@ import { parseRow, indentWidth, parseDuration, STATUSES, DAY_HEADING_RE, FOLLOWU
 import { localDate, toDate, addDays, rangeFor, isoWeek, RANGES } from '../shared/dates.js';
 import { reminderState, UNITS } from '../shared/reminders.js';
 import { timeReport, taskStats } from '../shared/report.js';
+import { parseTable, serializeTable } from '../shared/table.js';
 
 const HELP = `MyNotes CLI. Output is JSON on stdout; errors go to stderr with exit code 1.
 
@@ -27,6 +28,9 @@ Read:
   tasks [--status <s>] [--notebook <name>]   task rows, filtered; --status also takes "open"
   reminders                           all reminders with due date and state
   people                              contacts with last mention, last meeting, last 1-1, open items
+  note <rowId>                        the long note attached to a row
+  tables                              table pages (for example the links list) with their columns
+  table <table> [--filter "<words>"]  the rows of a table; <table> is its path or its unique name
   search "<query>"                    pages, contacts and lines matching all words
   labels                              every #label in use
   help
@@ -39,19 +43,29 @@ Write:
   reorder <rowId> [<rowId> ...]       move these rows, in this order, to the top of the day's section
   set-status <rowId> <${STATUSES.join('|')}>
   set-priority <rowId> <on|off>
-  set-followup <rowId> <YYYY-MM-DD|none>
+  set-followup <rowId> <YYYY-MM-DD|none>   when to look at the row again (⏰)
   set-due <rowId> <YYYY-MM-DD|none>    deadline (🎯), separate from the follow-up date (⏰)
   add-label <rowId> <label>
-  log-time <rowId> <duration>         duration: 45, 1h30m, 1.5h, 1:30
+  log-time <rowId> <duration>         add time; duration: 45, 1h30m, 1.5h, 1:30
+  set-time <rowId> <duration>         set the row's total time (0 clears it)
+  note-add <rowId> "<text>"           append a line to the row's note
   reminder-add "<text>" --every <n> --unit <${UNITS.join('|')}> [--start <date>]
-  reminder-done <id>
+  reminder-update <id> [--text "<text>"] [--every <n>] [--unit <u>] [--start <date>]
+  reminder-done <id>                  mark the current occurrence done
+  reminder-remove <id>
+  person-set <handle> [--name ..] [--role ..] [--team ..] [--company ..] [--email ..] [--phone ..] [--areas ..]
+                                      create a contact or change the given fields
+  table-add <table> <cell> [<cell> ...]      append a row; cells in column order
+  table-set <table> <row> <column> <value>   change one cell; row is the index from "table", column a name or number
+  table-remove <table> <row>
 
 Options:
   --data <dir>        data folder (default: MYNOTES_DATA, then dataDir in mynotes.config.json, then ./data)
   --date YYYY-MM-DD   use this date as "today"
 `;
 
-const VALUE_OPTIONS = new Set(['data', 'date', 'range', 'from', 'to', 'every', 'unit', 'start', 'status', 'notebook']);
+const PERSON_FIELDS = ['name', 'role', 'team', 'company', 'email', 'phone', 'areas'];
+const VALUE_OPTIONS = new Set(['data', 'date', 'range', 'from', 'to', 'every', 'unit', 'start', 'status', 'notebook', 'text', 'filter', ...PERSON_FIELDS]);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const LABEL_NAME_RE = /^[\p{L}][\p{L}\p{N}_-]*$/u;
 const OPEN = new Set(['backlog', 'todo', 'doing', 'waiting']);
@@ -194,6 +208,32 @@ function lastOneOnOne(ctx, person) {
   return last;
 }
 
+// ---- table helpers
+
+const tableName = (rel) => rel.split('/').pop().replace(/\.table\.json$/, '');
+
+/** A table given by its path under notebooks/, or by its name when only one table has it. */
+function tablePath(ctx, ref) {
+  const paths = ctx.store.tablePaths();
+  if (!ref) fail(`Which table? Available: ${paths.join(', ') || '(none)'}.`);
+  if (paths.includes(ref)) return ref;
+  const named = paths.filter((p) => fold(tableName(p)) === fold(ref));
+  if (named.length === 1) return named[0];
+  fail(named.length ? `More than one table is named "${ref}": ${named.join(', ')}. Use the path.` : `Unknown table "${ref}". Available: ${paths.join(', ') || '(none)'}.`);
+  return null;
+}
+
+function readTable(ctx, rel) {
+  const page = ctx.store.readPage(rel);
+  return { rel, table: parseTable(page.content), version: page.version };
+}
+
+function tableRow(table, arg) {
+  const row = /^\d+$/.test(String(arg ?? '')) ? Number(arg) : -1;
+  if (row < 0 || row >= table.rows.length) fail(`Row must be an index from 0 to ${table.rows.length - 1}, as printed by "table".`);
+  return row;
+}
+
 const remindersWithState = (ctx) =>
   ctx.reminders
     .list()
@@ -300,6 +340,29 @@ const commands = {
     return { id: row.id, date: ctx.today, minutes, text: row.text, totalMinutes: ctx.timelog.state().totals[row.id] };
   },
 
+  'set-time'(ctx, [id, duration]) {
+    const row = knownRow(ctx, id);
+    const minutes = parseDuration(duration ?? '');
+    if (minutes === null) fail(`Invalid duration "${duration ?? ''}". Examples: 45, 1h30m, 1.5h, 1:30, 0.`);
+    // like the app: an increase counts on the row's journal day, a decrease comes off the latest days
+    ctx.timelog.setTotal(row.id, minutes, row.day || ctx.today, row.text);
+    return { id: row.id, text: row.text, totalMinutes: ctx.timelog.state().totals[row.id] || 0 };
+  },
+
+  note(ctx, [id]) {
+    const row = knownRow(ctx, id);
+    return { id: row.id, text: row.text, path: `notes/${row.id}.md`, content: ctx.store.readNote(row.id).content };
+  },
+
+  'note-add'(ctx, [id, text]) {
+    const row = knownRow(ctx, id);
+    if (!text?.trim()) fail('Usage: note-add <rowId> "<text>"');
+    const current = ctx.store.readNote(row.id).content;
+    const content = `${current}${current && !current.endsWith('\n') ? '\n' : ''}${text.replace(/\s*\r?\n\s*/g, ' ').trim()}\n`;
+    ctx.store.writeNote(row.id, content);
+    return { id: row.id, path: `notes/${row.id}.md`, content };
+  },
+
   'set-status'(ctx, [id, status]) {
     const row = knownRow(ctx, id);
     if (!STATUSES.includes(status)) fail(`Status must be one of: ${STATUSES.join(', ')}.`);
@@ -403,6 +466,79 @@ const commands = {
     if (!id) fail('Usage: reminder-done <id>');
     const rem = ctx.reminders.done(id, ctx.today);
     return { ...rem, ...reminderState(rem, ctx.today) };
+  },
+
+  'reminder-update'(ctx, [id], opts) {
+    const changes = {};
+    if (opts.text) changes.text = opts.text;
+    if (opts.every) changes.interval = Number(opts.every);
+    if (opts.unit) changes.unit = opts.unit;
+    if (opts.start) changes.start = checkDate(opts.start, '--start');
+    if (!id || !Object.keys(changes).length) fail('Usage: reminder-update <id> [--text "<text>"] [--every <n>] [--unit day|week|month|year] [--start YYYY-MM-DD]');
+    const rem = ctx.reminders.update(id, changes);
+    return { ...rem, ...reminderState(rem, ctx.today) };
+  },
+
+  'reminder-remove'(ctx, [id]) {
+    if (!id) fail('Usage: reminder-remove <id>');
+    ctx.reminders.remove(id);
+    return { removed: id };
+  },
+
+  'person-set'(ctx, [handle], opts) {
+    const clean = String(handle ?? '').replace(/^@/, '').toLowerCase();
+    if (!clean) fail('Usage: person-set <handle> [--name ..] [--role ..] [--team ..] [--company ..] [--email ..] [--phone ..] [--areas ..]');
+    const existing = ctx.store.people().find((p) => p.handle === clean);
+    const fields = Object.fromEntries(PERSON_FIELDS.filter((f) => opts[f] !== undefined).map((f) => [f, opts[f]]));
+    if (existing && !Object.keys(fields).length) fail('Nothing to change: give at least one field, for example --role "QA engineer".');
+    const { notes: _notes, ...person } = ctx.store.writePerson(clean, { ...(existing || {}), ...fields });
+    return { ...person, created: !existing };
+  },
+
+  tables(ctx) {
+    return ctx.store.tablePaths().map((rel) => {
+      const table = readTable(ctx, rel).table;
+      return { path: rel, name: tableName(rel), columns: table.columns, rows: table.rows.length };
+    });
+  },
+
+  table(ctx, [ref], opts) {
+    const { rel, table } = readTable(ctx, tablePath(ctx, ref));
+    const terms = fold(opts.filter || '').split(/\s+/).filter(Boolean);
+    const rows = table.rows
+      .map((cells, row) => ({ row, cells }))
+      .filter((r) => terms.every((t) => fold(r.cells.join(' ')).includes(t)));
+    return { path: rel, columns: table.columns, total: table.rows.length, rows };
+  },
+
+  'table-add'(ctx, [ref, ...cells]) {
+    if (!cells.length) fail('Usage: table-add <table> <cell> [<cell> ...]');
+    const { rel, table, version } = readTable(ctx, tablePath(ctx, ref));
+    if (cells.length > table.columns.length) fail(`The table has ${table.columns.length} columns (${table.columns.join(', ')}), got ${cells.length} cells.`);
+    const row = [...cells, ...Array(table.columns.length - cells.length).fill('')];
+    table.rows.push(row);
+    ctx.store.writePage(rel, serializeTable(table), version);
+    return { path: rel, row: table.rows.length - 1, cells: row };
+  },
+
+  'table-set'(ctx, [ref, rowArg, columnArg, value]) {
+    if (value === undefined) fail('Usage: table-set <table> <row> <column> <value>');
+    const { rel, table, version } = readTable(ctx, tablePath(ctx, ref));
+    const row = tableRow(table, rowArg);
+    const byName = table.columns.findIndex((c) => fold(c) === fold(columnArg));
+    const col = byName !== -1 ? byName : /^\d+$/.test(columnArg) ? Number(columnArg) - 1 : -1;
+    if (col < 0 || col >= table.columns.length) fail(`Unknown column "${columnArg}". Columns: ${table.columns.join(', ')}.`);
+    table.rows[row][col] = value;
+    ctx.store.writePage(rel, serializeTable(table), version);
+    return { path: rel, row, cells: table.rows[row] };
+  },
+
+  'table-remove'(ctx, [ref, rowArg]) {
+    const { rel, table, version } = readTable(ctx, tablePath(ctx, ref));
+    const row = tableRow(table, rowArg);
+    const [cells] = table.rows.splice(row, 1);
+    ctx.store.writePage(rel, serializeTable(table), version);
+    return { path: rel, removed: cells, rows: table.rows.length };
   },
 
   'reminder-add'(ctx, [text], opts) {

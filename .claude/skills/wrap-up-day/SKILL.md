@@ -37,7 +37,7 @@ Show today's rows grouped by status (`byStatus`), open ones first. Ask in one me
 After confirmation apply:
 - `node tools/mynotes.js set-status <id> <backlog|todo|doing|waiting|done>` for each change.
 - `node tools/mynotes.js capture "<text>"` for work that was not written down, then `set-status <id> done` with the id it prints.
-- For a row that becomes `waiting`, suggest a follow-up date: `node tools/mynotes.js set-followup <id> YYYY-MM-DD`.
+- For a row that becomes `waiting`, suggest a follow-up date: `node tools/mynotes.js set-followup <id> YYYY-MM-DD`. A follow-up is when to look again; if the user names a real deadline use `set-due <id> YYYY-MM-DD` instead.
 
 ### 3. Time per task
 
@@ -47,7 +47,7 @@ Show both and ask for the missing durations in one message. Accept rough answers
 
 `node tools/mynotes.js log-time <id> <duration>` where the duration is `45` (minutes), `1h30m`, `1.5h` or `1:30`. Words are not accepted.
 
-`log-time` adds to what is already logged; it does not replace it. Log only the missing part.
+`log-time` adds to what is already logged; it does not replace it. When the user gives the total for a task ("that took two hours in all"), use `node tools/mynotes.js set-time <id> <duration>` instead, which sets the total and works out the difference.
 
 Skip rows the user does not want to time. Do not invent durations.
 

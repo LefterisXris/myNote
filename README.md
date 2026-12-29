@@ -86,7 +86,24 @@
 | `/wrap-up-week` | Εβδομαδιαίος απολογισμός: χρόνος, metrics, highlights, νέα responsibilities, delegation |
 | `/wrap-up-month` | Μηνιαίος απολογισμός: 1-1 που λείπουν, υπενθυμίσεις, responsibilities, backlog |
 
-Τα skills χρησιμοποιούν το εργαλείο `node tools/mynotes.js` (δες `node tools/mynotes.js help`). Η πλήρης περιγραφή της μορφής δεδομένων για AI agents είναι στο `docs/data-format.md`.
+### Τι μπορεί να κάνει ένα LLM πέρα από τα skills
+
+Όλα όσα βλέπεις στην εφαρμογή είναι αρχεία, οπότε μπορείς να ζητήσεις από το Claude Code οτιδήποτε με δικά σου λόγια: "βάλε προθεσμία την Παρασκευή στο budget", "φτιάξε υπενθύμιση κάθε δύο εβδομάδες για το status report", "πρόσθεσε αυτά τα links στον πίνακα", "πόσο χρόνο έφαγαν τα meetings αυτή την εβδομάδα;".
+
+Το εργαλείο `node tools/mynotes.js` (δες `node tools/mynotes.js help`) καλύπτει:
+
+| Τι | Εντολές |
+|---|---|
+| Ημέρα και tasks | `agenda`, `new-day`, `capture`, `set-status`, `set-priority`, `add-label`, `reorder` |
+| Ημερομηνίες | `set-due` (προθεσμία), `set-followup` |
+| Χρόνος | `log-time` (προσθήκη), `set-time` (ορισμός συνόλου), `day-report`, `time-report` |
+| Σημειώσεις γραμμής | `note`, `note-add` |
+| Υπενθυμίσεις | `reminders`, `reminder-add`, `reminder-update`, `reminder-done`, `reminder-remove` |
+| Επαφές | `people`, `person-set` |
+| Πίνακες | `tables`, `table`, `table-add`, `table-set`, `table-remove` |
+| Γενικά | `context`, `info`, `search`, `labels`, `tasks` |
+
+Η πλήρης περιγραφή για AI agents, με πίνακα "τι ζητάς → ποια εντολή", είναι στο `docs/data-format.md`. Το `CLAUDE.md` το διαβάζει αυτόματα το Claude Code όταν ανοίγει στον φάκελο.
 
 ## Backup
 
@@ -104,6 +121,7 @@ data/
   notebooks/Templates/...                   πρότυπα σελίδων
   notebooks/Me/Context/...                  ποιος είμαι, στόχοι, project, τρόπος δουλειάς
   notebooks/<nb>/<tab>/<όνομα>.table.json   σελίδα-πίνακας (π.χ. τα links)
+  notebooks/_order.json και <nb>/_order.json  σειρά των notebooks και των tabs
   notes/<id>.md                             συνημμένες σημειώσεις μιας γραμμής
   people/<handle>.md                        επαφές (frontmatter και σημειώσεις)
   assets/                                   εικόνες

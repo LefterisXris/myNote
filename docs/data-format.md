@@ -13,6 +13,7 @@ The data folder is resolved in this order: `--data <dir>` on the command line, t
   notebooks/Templates/<tab>/<name>.md       page templates, not real content
   notebooks/Me/Context/*.md                 who the user is, goals, project, way of working
   notebooks/<nb>/<tab>/<name>.table.json    a table page (for example the links list)
+  notebooks/_order.json                     manual order of the notebooks (set by dragging in the app)
   notebooks/<notebook>/_order.json          manual order of the tabs of that notebook
   notes/<id>.md                             long notes attached to one row
   people/<handle>.md                        contacts
@@ -24,6 +25,32 @@ The data folder is resolved in this order: `--data <dir>` on the command line, t
 ```
 
 The app watches the folder. A change made by a command or an editor shows up in the open app within a second, so there is no need to restart anything. The user may be typing in the same page, so keep edits small and quick.
+
+## What you can do
+
+Everything the app shows is in these files, so an agent can set up or change any of it. Use the command when there is one.
+
+| The user wants to… | How |
+|---|---|
+| know what is on today, what is late, what waits on others | `agenda` |
+| start the day, carry open tasks over | `new-day` |
+| add a task, meeting, call or email to today | `capture "<text>"`, with `📅`, `📞` or `✉️` at the start of the text for the type |
+| change a task's status (backlog, todo, doing, waiting, done) | `set-status <id> <status>` |
+| mark or unmark a priority | `set-priority <id> on\|off` |
+| set a deadline | `set-due <id> <date>` |
+| set when to look at something again | `set-followup <id> <date>` |
+| label a task | `add-label <id> <label>` |
+| record time on a task | `log-time <id> <duration>` to add, `set-time <id> <duration>` to set the total |
+| keep longer notes on one row (meeting notes, details) | `note <id>` to read, `note-add <id> "<text>"` to append, or edit `notes/<id>.md` |
+| get a recurring reminder | `reminder-add`, `reminder-update`, `reminder-done`, `reminder-remove` |
+| add or update a contact | `person-set <handle> --name … --role … --areas …` |
+| keep a list such as links in a table | `tables`, `table`, `table-add`, `table-set`, `table-remove` |
+| see where the time went | `day-report`, `time-report` |
+| find something | `search "<words>"` (pages, lines, contacts, table rows) |
+| tell the assistant who he is and what he wants | he writes the `Me` notebook; read it with `context` |
+| write a page of free text (a review, a cheat sheet, a 1-1 page) | create or edit the Markdown file under `notebooks/<notebook>/<tab>/` |
+
+Things that exist only in the app and have no file to edit: which labels, dates or done rows are hidden, the theme, the calendar view, the size and position of windows.
 
 ## The user's context
 
@@ -44,6 +71,8 @@ A page whose file ends in `.table.json` is a table, shown in the app with filter
 ```
 
 Every row has one string per column and sits on its own line. To add entries, append rows to `rows`; keep the one-row-per-line layout and valid JSON. Cells that hold a URL are shown as links. Table rows are not tasks and have no ids. `node tools/mynotes.js search "<text>"` also searches table rows (results of type `table` with `path` and `row`).
+
+Commands: `tables` lists the table pages with their columns and row counts. `table <table> [--filter "<words>"]` prints the rows as `{ row, cells }`, where `row` is the index to use in the other commands. `table-add <table> <cell> [<cell> …]` appends a row with the cells in column order. `table-set <table> <row> <column> <value>` changes one cell (the column by name or by number starting at 1). `table-remove <table> <row>` deletes a row. `<table>` is the path under `notebooks/` or just the name when it is unique, for example `Links`. A new table is a new file with the format above; columns are added by adding a name to `columns` and a cell to every row.
 
 ## Pages and rows
 
@@ -74,6 +103,12 @@ The **row id** is what ties a row to its time entries (`timelog.jsonl`) and its 
 
 Inline formatting inside the text is normal Markdown plus `<span style="color:#d0342c">…</span>` for colour and `<mark>…</mark>` for highlight. Leave such markup as it is.
 
+Other lines a page can have: headings (`#` to `######`), bullet and numbered list items (a list item can also be a task: `- [ ] text` shows a bullet and a checkbox), fenced code blocks, a separator (`---`), and an image on a line of its own, written as `![](/assets/<file>)` or, when the user resized or moved it, `<img src="/assets/<file>" alt="" width="320" data-x="180">` (`data-x` is the distance from the left edge in pixels). The image files are in `assets/`. Leave image lines as they are.
+
+### Row notes
+
+A row can carry a longer note, shown in the app as a small window that opens from the comment icon on the row. It is the Markdown file `notes/<id>.md`, where `<id>` is the row id. Rows in a note are not tasks. Read it with `note <id>`, append a line with `note-add <id> "<text>"`, or edit the file directly for longer text. An empty file means no note.
+
 ## The journal
 
 `notebooks/Journal/<year>/<YYYY-MM>.md` holds one month. Each day is a section that starts with a heading:
@@ -93,6 +128,8 @@ Inline formatting inside the text is normal Markdown plus `<span style="color:#d
 - A day section ends at the next heading **of any level**. So never put a heading inside a day: use a bold line (`**Σύνοψη:** …`) instead.
 - Starting a new day (`new-day`) creates the section and **moves** the open tasks (backlog, todo, doing, waiting) of the most recent earlier day into it, together with their indented sub-lines. Done tasks and free text stay in the day where they happened. So a done task's day is the day it was finished, and an open task always sits in the latest day.
 - Because open rows move, the day of an open row says nothing about when it was created or when it became waiting.
+- Days can be created ahead of time (the app has buttons that add the next day or the rest of the working week), so a section for today or for a future date may already exist and be empty. `new-day` then moves the open tasks of the previous day to the end of today's existing section. To add a future day by hand, insert `## YYYY-MM-DD <Greek weekday>` followed by an empty line above the newest older day.
+- Lines with `---` separate weeks. They belong to no task; leave them where they are.
 
 ## Time log
 
@@ -102,7 +139,7 @@ Inline formatting inside the text is normal Markdown plus `<span style="color:#d
 {"id":"rev01","date":"2026-12-29","minutes":90,"manual":true,"text":"Code review PAY-412 @nikos #payments"}
 ```
 
-`id` is the row id, `date` the day the work happened, `minutes` an integer (negative entries are corrections), `text` a copy of the row text for the case the row is deleted later. Entries written by the timer also have `start` and `end`. Add time with `log-time`; do not edit existing lines.
+`id` is the row id, `date` the day the work happened, `minutes` an integer (negative entries are corrections), `text` a copy of the row text for the case the row is deleted later. Entries written by the timer also have `start` and `end`. The total of a row is the sum of its entries. Add time with `log-time`. To correct a total use `set-time <id> <duration>`, which writes the difference: an increase is dated on the row's journal day (or today for rows outside the journal), a decrease is taken off the most recent days that have time, so no day goes negative. Do not edit existing lines.
 
 ## Reminders
 
@@ -112,7 +149,7 @@ Inline formatting inside the text is normal Markdown plus `<span style="color:#d
 { "reminders": [ { "id": "rem01", "text": "Μηνιαία 1-1 με την ομάδα", "unit": "month", "interval": 1, "start": "2026-11-15", "lastDone": "2026-11-15" } ] }
 ```
 
-`unit` is `day`, `week`, `month` or `year`. Occurrences are `start`, `start + interval`, and so on. `lastDone` means every occurrence up to that date is covered. The next due date is computed, not stored. Use the `reminders`, `reminder-add` and `reminder-done` commands instead of editing the file.
+`unit` is `day`, `week`, `month` or `year`. Occurrences are `start`, `start + interval`, and so on. `lastDone` means every occurrence up to that date is covered. The next due date is computed, not stored. Use the commands instead of editing the file: `reminders` to list them with their state, `reminder-add` to create one, `reminder-update` to change its text or recurrence, `reminder-done` when the current occurrence was handled, `reminder-remove` to delete it. In the app a reminder can also be turned into a task for today, which adds a row ending in `🔁` to the journal.
 
 ## People
 
@@ -132,7 +169,7 @@ areas: migrations
 Free notes about the person.
 ```
 
-Only these seven frontmatter fields exist. A 1-1 page for a person lives in a tab named `1-1` (for example `Team/1-1/Μαρία Παππά.md`), with one dated heading per meeting: `## 2026-12-10 1-1`.
+Only these seven frontmatter fields exist. `areas` is a comma-separated list of what the person is responsible for; the app's contact lookup searches it, so that is where "who do I ask about X" is answered. Create or change a contact with `person-set <handle> --name "…" --role "…" --team "…" --company "…" --email "…" --phone "…" --areas "…"` (only the fields you pass change; the free notes are kept). Writing `@handle` in any line links that line to the contact. A 1-1 page for a person lives in a tab named `1-1` (for example `Team/1-1/Μαρία Παππά.md`), with one dated heading per meeting: `## 2026-12-10 1-1`.
 
 ## Templates
 
@@ -157,6 +194,7 @@ Row objects look the same in every command:
   "people": ["nikos"],
   "labels": ["payments"],
   "followUp": null,
+  "due": null,
   "jira": ["PAY-412"]
 }
 ```
@@ -167,14 +205,18 @@ Row objects look the same in every command:
 
 | Command | Returns |
 |---|---|
-| `info` | `{ dataDir, today, isoWeek, journalPath, notebooks }`, with every tab and page path. |
+| `context` | `{ notebook, filled, pages: [{ path, title, filled, content }] }`: what the user wrote about himself in the `Me` notebook. |
+| `info` | `{ dataDir, today, isoWeek, journalPath, notebooks }`, with every tab and page path. Pages have `type`: `page` or `table`. |
 | `agenda` | The state for planning the day, see below. |
 | `day-report` | The day's rows and time, see below. |
-| `time-report --range today\|week\|last-week\|month\|last-month` or `--from D --to D` | `{ isoWeek, from, to, total, trackedDays, averagePerTrackedDay, days, byKind, byLabel, byPerson, byTask, tasks }`. `tasks` is `{ open, byStatus, doneInRange, overdue, upcoming, waiting, priority }`. Weeks start on Monday. |
+| `time-report --range today\|week\|last-week\|month\|last-month` or `--from D --to D` | `{ isoWeek, from, to, total, trackedDays, averagePerTrackedDay, days, byKind, byLabel, byPerson, byTask, tasks }`. `tasks` is `{ open, byStatus, doneInRange, overdue, upcoming, waiting, priority, dueOverdue, dueSoon }`: `overdue` and `upcoming` are about follow-up dates, `dueOverdue` and `dueSoon` about deadlines. Weeks start on Monday. |
 | `tasks [--status open\|backlog\|todo\|doing\|waiting\|done] [--notebook <name>]` | Array of rows. |
 | `reminders` | Array of reminders, each with `due`, `days` (negative when late) and `state`: `overdue`, `today` or `upcoming`. |
 | `people` | Array of contacts, see below. |
-| `search "<words>"` | Matches for all words, ignoring case and Greek accents: `{ type: "page"\|"person"\|"line", path, line, text }`. |
+| `note <id>` | `{ id, text, path, content }`: the long note of a row (`content` is empty when there is none). |
+| `tables` | Array of `{ path, name, columns, rows }` (`rows` is the count). |
+| `table <table> [--filter "<words>"]` | `{ path, columns, total, rows: [{ row, cells }] }`. |
+| `search "<words>"` | Matches for all words, ignoring case and Greek accents: `{ type: "page"\|"person"\|"line"\|"table", path, line, text }` (a table hit has `row` instead of `line`). |
 | `labels` | Array of every label in use. |
 
 `agenda`:
@@ -191,6 +233,8 @@ Row objects look the same in every command:
   "upcoming": [ { "id": "eml01", "followUp": "2027-01-02", "…": "…" } ],
   "waiting": [],
   "priority": [],
+  "dueOverdue": [ { "id": "rep01", "due": "2026-12-24", "…": "…" } ],
+  "dueSoon": [],
   "meetingsToday": [],
   "reminders": [ { "id": "rem01", "text": "Μηνιαία 1-1 με την ομάδα", "due": "2026-12-15", "days": -14, "state": "overdue", "…": "…" } ],
   "yesterday": { "date": "2026-12-28", "total": 150, "byTask": [ { "id": "rel01", "text": "Release notes για v2.3 #release", "minutes": 90, "…": "…" } ] }
@@ -253,7 +297,7 @@ Row objects look the same in every command:
 
 | Command | Effect | Prints |
 |---|---|---|
-| `new-day` | Creates today's section and moves the open tasks into it. Does nothing if the section exists. | `{ path, created, moved }` |
+| `new-day` | Makes sure today's section exists and moves the open tasks of the most recent earlier day into it. Safe to repeat: a second run moves nothing. | `{ path, created, moved }` |
 | `capture "<text>"` | Adds `[ ] <text> ^id` at the end of today's section. Creates the section first if it is missing (which also moves open tasks). | `{ path, line, id }` |
 | `add-note "<text>"` | Adds a plain line at the end of the day's section. Refuses headings and tasks. | `{ path, line, text }` |
 | `reorder <id> [<id> …]` | Moves these top-level rows of the day's section, with their sub-lines, to the top in the given order. | `{ path, date, rows }` |
@@ -262,9 +306,17 @@ Row objects look the same in every command:
 | `set-followup <id> <YYYY-MM-DD\|none>` | Sets, replaces or removes `⏰date`. | the row |
 | `set-due <id> <YYYY-MM-DD\|none>` | Sets, replaces or removes the deadline `🎯date`. | the row |
 | `add-label <id> <label>` | Appends `#label` if the row does not have it. | the row |
-| `log-time <id> <duration>` | Appends a time entry on today's date (or `--date`). Duration: `45`, `1h30m`, `1.5h`, `1:30`. | `{ id, date, minutes, text, totalMinutes }` |
+| `log-time <id> <duration>` | Adds time on today's date (or `--date`). Duration: `45`, `1h30m`, `1.5h`, `1:30`. | `{ id, date, minutes, text, totalMinutes }` |
+| `set-time <id> <duration>` | Sets the row's total time to this value (`0` clears it). | `{ id, text, totalMinutes }` |
+| `note-add <id> "<text>"` | Appends a line to the row's note. | `{ id, path, content }` |
 | `reminder-add "<text>" --every <n> --unit day\|week\|month\|year [--start D]` | Creates a reminder. | the reminder with `due`, `state` |
+| `reminder-update <id> [--text "<text>"] [--every <n>] [--unit …] [--start D]` | Changes the given fields. | the reminder with `due`, `state` |
 | `reminder-done <id>` | Marks the current occurrence done. | the reminder with the next `due` |
+| `reminder-remove <id>` | Deletes the reminder. | `{ removed }` |
+| `person-set <handle> [--name …] [--role …] [--team …] [--company …] [--email …] [--phone …] [--areas …]` | Creates the contact or changes the given fields. | the contact with `created` |
+| `table-add <table> <cell> [<cell> …]` | Appends a row to a table. | `{ path, row, cells }` |
+| `table-set <table> <row> <column> <value>` | Changes one cell. | `{ path, row, cells }` |
+| `table-remove <table> <row>` | Deletes a row. | `{ path, removed, rows }` |
 
 Examples:
 
@@ -289,7 +341,7 @@ Any command, including the read ones, gives an id to tasks that do not have one 
 1. **Never change, remove or reuse an existing `^id`.** Do not copy a line with its id to another place: that creates a duplicate id. Do not write a `^id` anywhere by hand.
 2. **New tasks are written as `[ ] text`** with no id; the id is added automatically. Prefer `capture` for tasks in today's journal section, because it prints the id.
 3. **One block per line.** Do not wrap lines, do not merge lines, keep the indentation of sub-lines.
-4. **Prefer the CLI for anything structured**: status, priority, follow-up, labels, time, reminders, starting a day, reordering a day. Edit Markdown directly only for free text (notes, review pages, the wording of a page).
+4. **Prefer the CLI for anything structured**: status, priority, deadline, follow-up, labels, time, row notes, reminders, contacts, table rows, starting a day, reordering a day. Edit Markdown directly only for free text (notes, review pages, the wording of a page).
 5. **No headings inside a journal day section.** A heading of any level ends the section, so everything below it would stop belonging to the day. Use bold text.
 6. **Do not move open tasks between days by hand.** `new-day` does it.
 7. **Never edit `state.json`** or anything in `.trash/`. Do not rewrite existing lines of `timelog.jsonl`.

@@ -31,7 +31,7 @@ Run:
 
 ### 2. Time
 
-Summarize from the time report: total hours (`total` is in minutes), tracked days, hours per type (`byKind`) and per label (`byLabel`) with percentages, top tasks (`byTask`), tasks done (`tasks.doneInRange`), overdue follow-ups (`tasks.overdue`). If earlier weekly reviews exist under `Reviews/Weekly/`, read the ones of this month and reuse their highlights. The file names are ISO weeks, so match them by the date range in the first heading of each page; a week that spans two months belongs to both.
+Summarize from the time report: total hours (`total` is in minutes), tracked days, hours per type (`byKind`) and per label (`byLabel`) with percentages, top tasks (`byTask`), tasks done (`tasks.doneInRange`), missed deadlines (`tasks.dueOverdue`), overdue follow-ups (`tasks.overdue`). If earlier weekly reviews exist under `Reviews/Weekly/`, read the ones of this month and reuse their highlights. The file names are ISO weeks, so match them by the date range in the first heading of each page; a week that spans two months belongs to both.
 
 ### 3. Meetings to organize
 

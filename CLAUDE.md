@@ -14,8 +14,9 @@ A personal, fully local notes and work-management app in the style of OneNote, f
 
 `node tools/mynotes.js <command>` reads and changes the data safely, with JSON output. It works with or without the server running. Use it instead of parsing files by hand.
 
-- Read: `context` (who the user is: read it first), `info`, `agenda`, `day-report`, `time-report`, `tasks`, `reminders`, `people`, `search`, `labels`
-- Write: `new-day`, `capture`, `add-note`, `reorder`, `set-status`, `set-priority`, `set-followup`, `add-label`, `log-time`, `reminder-add`, `reminder-done`
+- Read: `context` (who the user is: read it first), `info`, `agenda`, `day-report`, `time-report`, `tasks`, `reminders`, `people`, `note`, `tables`, `table`, `search`, `labels`
+- Write: `new-day`, `capture`, `add-note`, `reorder`, `set-status`, `set-priority`, `set-due`, `set-followup`, `add-label`, `log-time`, `set-time`, `note-add`, `reminder-add`, `reminder-update`, `reminder-done`, `reminder-remove`, `person-set`, `table-add`, `table-set`, `table-remove`
+- `docs/data-format.md` has a "What you can do" table that maps what the user asks for to the command.
 - `node tools/mynotes.js help` lists the arguments. `--date YYYY-MM-DD` overrides today.
 
 ## Skills
@@ -48,4 +49,7 @@ npm start         # server plus app window
 - `tools/mynotes.js`: the CLI, zero dependencies, reuses `server/` and `shared/`.
 - `tests/`: `node:test`, no test dependencies.
 - UI strings, code comments and `README.md` are in Greek. `CLAUDE.md`, `docs/` and the skills are in English.
-- When the data format or a CLI command changes, update `docs/data-format.md`, the skills that use it and `tests/cli.test.js` together.
+- When the data format or a CLI command changes, update `docs/data-format.md`, the skills that use it and `tests/cli.test.js` together. When a feature the user can see changes, update `README.md` too.
+- The UI never uses the browser's `prompt`, `confirm` or `alert`: use `dialog` from `web/src/dialog.jsx`.
+- A page is Markdown (`DocEditor.jsx`) or a table (`TableView.jsx`, format in `shared/table.js`). Row syntax lives in `shared/rows.js`, the Markdown conversion in `shared/markdown.js`; the editor behaviour (shortcuts, row widgets, images, multiple cursors) is in `web/src/extensions.js` and `web/src/multicursor.js`.
+- Start the app with `start.cmd`: the server runs hidden, stops about half a minute after the window closes, and logs to `mynotes.log`.

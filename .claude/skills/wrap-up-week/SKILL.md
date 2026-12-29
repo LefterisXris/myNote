@@ -34,6 +34,7 @@ Run:
 From the time report compute and show:
 - Total hours (`total` is in minutes), tracked days, average per tracked day.
 - Hours per type (`byKind`) with percentages.
+- Deadlines: `tasks.dueOverdue` (open tasks past their `🎯` date) and `tasks.dueSoon` (due in the next 7 days). Report missed deadlines separately from overdue follow-ups: a deadline is a commitment, a follow-up is a reminder to look again.
 - Hours per label (`byLabel`), top entries, and the share with no label: that is the `byLabel` entry whose key is `(χωρίς label)`, absent when all tracked time is labelled. A task with two labels counts in both, so label shares can add up to more than 100%.
 - Top tasks by time (`byTask`).
 - Tasks done in the week (`tasks.doneInRange`) and their count.
