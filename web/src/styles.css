@@ -781,3 +781,9 @@ button.tok { cursor: pointer; }
 .dialog-actions button:disabled { opacity: 0.45; cursor: default; }
 .dialog-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .danger-fill { background: var(--danger); color: #fff; }
+
+/* ---------- σύρσιμο notebooks */
+.nb { user-select: none; }
+.nb.dragging { opacity: 0.4; }
+.nb.drop-above { box-shadow: inset 0 2px 0 var(--accent); }
+.nb.drop-below { box-shadow: inset 0 -2px 0 var(--accent); }

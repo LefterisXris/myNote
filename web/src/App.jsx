@@ -49,6 +49,8 @@ export default function App() {
   const reminders = useStore((s) => s.reminders);
   const dueCount = reminders.filter((r) => reminderState(r, today()).state !== 'upcoming').length;
   const [moving, setMoving] = useState(null);
+  const [dragNb, setDragNb] = useState(null);
+  const [overNb, setOverNb] = useState(null); // { name, after }
   const [ready, setReady] = useState(false);
   const [view, setView] = useState(() => load('nav.view', 'page'));
   const [sel, setSel] = useState(() => load('nav.sel', { nb: null, tab: null, path: null }));
@@ -374,8 +376,37 @@ export default function App() {
             {tree.map((nb) => (
               <div
                 key={nb.name}
-                className={`nb ${view === 'page' && notebook?.name === nb.name ? 'active' : ''}`}
-                title={nb.name}
+                className={`nb ${view === 'page' && notebook?.name === nb.name ? 'active' : ''} ${dragNb === nb.name ? 'dragging' : ''} ${
+                  overNb?.name === nb.name && dragNb !== nb.name ? (overNb.after ? 'drop-below' : 'drop-above') : ''
+                }`}
+                title={`${nb.name} · σύρε για αλλαγή σειράς`}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', nb.name);
+                  setDragNb(nb.name);
+                }}
+                onDragOver={(e) => {
+                  if (!dragNb) return;
+                  e.preventDefault();
+                  const box = e.currentTarget.getBoundingClientRect();
+                  const after = e.clientY > box.top + box.height / 2;
+                  if (overNb?.name !== nb.name || overNb.after !== after) setOverNb({ name: nb.name, after });
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragNb && overNb && overNb.name !== dragNb) {
+                    const names = tree.map((n) => n.name).filter((n) => n !== dragNb);
+                    names.splice(names.indexOf(overNb.name) + (overNb.after ? 1 : 0), 0, dragNb);
+                    act(() => api.order('', names));
+                  }
+                  setDragNb(null);
+                  setOverNb(null);
+                }}
+                onDragEnd={() => {
+                  setDragNb(null);
+                  setOverNb(null);
+                }}
                 onClick={() => {
                   setSel({ nb: nb.name, tab: null, path: null });
                   setView('page');

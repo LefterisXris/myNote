@@ -111,10 +111,11 @@ export function createStore(root) {
     return [...names].sort((a, b) => rank(a) - rank(b));
   }
 
-  /** Ορίζει τη σειρά των tabs ενός notebook. */
+  /** Ορίζει τη σειρά των tabs ενός notebook, ή των ίδιων των notebooks όταν το notebook είναι κενό. */
   function setOrder(notebook, order) {
-    const dir = safeJoin(dirs.notebooks, String(notebook || ''));
-    if (!notebook || notebook.includes('/') || !fs.existsSync(dir)) throw new HttpError(400, 'Μη έγκυρο notebook');
+    const name = String(notebook || '');
+    const dir = name ? safeJoin(dirs.notebooks, name) : dirs.notebooks;
+    if (name.includes('/') || name.includes('\\') || !fs.existsSync(dir)) throw new HttpError(400, 'Μη έγκυρο notebook');
     if (!Array.isArray(order)) throw new HttpError(400, 'Μη έγκυρη σειρά');
     const existing = new Set(listDir(dir).filter((e) => e.isDirectory()).map((e) => e.name));
     writeAtomic(orderFile(dir), JSON.stringify(order.filter((n) => existing.has(n)), null, 2) + '\n');
@@ -126,7 +127,7 @@ export function createStore(root) {
       const names = entries.map((e) => e.name).sort(collator.compare);
       return desc ? names.reverse() : names;
     };
-    return sorted(listDir(dirs.notebooks).filter((e) => e.isDirectory())).map((nb) => {
+    return ordered(dirs.notebooks, sorted(listDir(dirs.notebooks).filter((e) => e.isDirectory()))).map((nb) => {
       const desc = nb === 'Journal';
       const nbDir = path.join(dirs.notebooks, nb);
       return {
@@ -187,12 +188,12 @@ export function createStore(root) {
     const to = safeJoin(dirs.notebooks, toRel);
     if (to.toLowerCase() !== from.toLowerCase() && fs.existsSync(to)) throw new HttpError(409, 'Υπάρχει ήδη κάτι με αυτό το όνομα');
     fs.renameSync(from, to);
-    // ένα tab που μετονομάζεται κρατά τη θέση του
-    const parts = rel.split('/');
-    if (parts.length === 2 && !isPage) {
+    // ένα notebook ή tab που μετονομάζεται κρατά τη θέση του
+    if (!isPage) {
       const dir = path.dirname(to);
+      const old = path.basename(from);
       const order = readOrder(dir);
-      if (order.includes(parts[1])) writeAtomic(orderFile(dir), JSON.stringify(order.map((n) => (n === parts[1] ? path.basename(to) : n)), null, 2) + '\n');
+      if (order.includes(old)) writeAtomic(orderFile(dir), JSON.stringify(order.map((n) => (n === old ? path.basename(to) : n)), null, 2) + '\n');
     }
     return { path: toRel };
   }

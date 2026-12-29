@@ -121,6 +121,17 @@ test('api: σελίδες, tasks, αναζήτηση, χρόνος, επαφές
     assert.deepEqual(await tabNames(), ['Πρώτο', 'Tab', 'Άλφα', 'Βήτα']);
     assert.ok((await call('GET', '/api/export')).body.files.some((f) => f.path === 'notebooks/Δοκιμή/_order.json'));
     assert.equal((await call('POST', '/api/fs/order', { parent: '../x', order: [] })).status, 400);
+    // σειρά των notebooks: ίδιος μηχανισμός, με κενό parent
+    const nbNames = async () => (await call('GET', '/api/tree')).body.map((n) => n.name);
+    const nbBefore = await nbNames();
+    await call('POST', '/api/fs/order', { parent: '', order: ['Tools', 'Journal'] });
+    assert.deepEqual(await nbNames(), ['Tools', 'Journal', ...nbBefore.filter((n) => n !== 'Tools' && n !== 'Journal')]);
+    await call('POST', '/api/fs/rename', { path: 'Tools', name: 'Εργαλεία' });
+    assert.deepEqual((await nbNames()).slice(0, 2), ['Εργαλεία', 'Journal']);
+    assert.ok((await call('GET', '/api/export')).body.files.some((f) => f.path === 'notebooks/_order.json'));
+    await call('POST', '/api/fs/rename', { path: 'Εργαλεία', name: 'Tools' });
+    await call('POST', '/api/fs/order', { parent: '', order: [] });
+    assert.deepEqual(await nbNames(), nbBefore);
 
     const loaded = (await call('GET', `/api/page?path=${encodeURIComponent(page.path)}`)).body;
     const saved = await call('PUT', '/api/page', {
