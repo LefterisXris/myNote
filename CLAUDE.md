@@ -6,13 +6,15 @@ A personal, fully local notes and work-management app in the style of OneNote, f
 
 - User data lives in the data folder: `--data <dir>`, else `MYNOTES_DATA`, else `dataDir` in `mynotes.config.json`, else `./data`. `node tools/mynotes.js info` prints it.
 - **Read `docs/data-format.md` before reading or changing any data.** It defines the row syntax, the journal rules and the editing rules (most important: never change or reuse a `^id`, one block per line, no headings inside a journal day).
+- The `Me` notebook is the user's own description of himself, his goals and his project. `node tools/mynotes.js context` prints it.
+- Pages are Markdown (`.md`) or tables (`.table.json`, used for example for the links list).
 - `data/` is real user data and is not in git. For experiments and tests use a temporary folder with `--data`.
 
 ## CLI
 
 `node tools/mynotes.js <command>` reads and changes the data safely, with JSON output. It works with or without the server running. Use it instead of parsing files by hand.
 
-- Read: `info`, `agenda`, `day-report`, `time-report`, `tasks`, `reminders`, `people`, `search`, `labels`
+- Read: `context` (who the user is: read it first), `info`, `agenda`, `day-report`, `time-report`, `tasks`, `reminders`, `people`, `search`, `labels`
 - Write: `new-day`, `capture`, `add-note`, `reorder`, `set-status`, `set-priority`, `set-followup`, `add-label`, `log-time`, `reminder-add`, `reminder-done`
 - `node tools/mynotes.js help` lists the arguments. `--date YYYY-MM-DD` overrides today.
 

@@ -12,6 +12,7 @@ Talk to the user in Greek and write the review page in Greek. Keep the data as i
 ## Rules
 
 - First read `docs/data-format.md`. It defines the row syntax and the editing rules.
+- Then run `node tools/mynotes.js context`. It returns what the user wrote about himself, his goals, his project and how he wants to work (the `Me` notebook). Use it to judge what matters and how to phrase things. If `filled` is false he has not written it yet: carry on without it and mention once that filling in the `Me` notebook will make the advice better.
 - Get and change data with `node tools/mynotes.js <command>` (run from the app root).
 - Never change or reuse a `^id`, and never write a `^id` in a review page.
 - Before any write command and before creating or changing any file, show the user what will change and wait for a yes. One exception you do not need to ask about: any command, even a read one, adds a `^id` to task lines that do not have one yet. This is expected.

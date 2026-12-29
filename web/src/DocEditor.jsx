@@ -193,7 +193,7 @@ function Toolbar({ editor, compact, templates, title }) {
  */
 export default function DocEditor({ source, jump, compact = false, title = '', allowTemplates = false }) {
   const tree = useStore((s) => s.tree);
-  const templates = allowTemplates ? (tree.find((n) => n.name === 'Templates')?.tabs || []).flatMap((t) => t.pages) : [];
+  const templates = allowTemplates ? (tree.find((n) => n.name === 'Templates')?.tabs || []).flatMap((t) => t.pages).filter((p) => p.type !== 'table') : [];
   const [status, setStatusLocal] = useState('loading');
   const setStatus = (next) => {
     setStatusLocal(next);

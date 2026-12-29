@@ -73,3 +73,20 @@ test('report: χρόνος και tasks', () => {
   assert.deepEqual(s.doneInRange.map((x) => x.id), ['a']);
   assert.deepEqual(s.priority.map((x) => x.id), ['b']);
 });
+
+import { parseTable, serializeTable, parsePasted, isUrl } from '../shared/table.js';
+
+test('table: ανάγνωση, εγγραφή, επικόλληση', () => {
+  const table = parseTable('{"columns":["Α","Β"],"rows":[["1"],["2","x","extra"]]}');
+  assert.deepEqual(table, { columns: ['Α', 'Β', 'Στήλη 3'], rows: [['1', '', ''], ['2', 'x', 'extra']] });
+  const text = serializeTable(table);
+  assert.equal(text, '{\n  "columns": ["Α","Β","Στήλη 3"],\n  "rows": [\n    ["1","",""],\n    ["2","x","extra"]\n  ]\n}\n');
+  assert.deepEqual(parseTable(text), table);
+  assert.deepEqual(parseTable('χαλασμένο').rows, []);
+  assert.equal(serializeTable({ columns: ['Α'], rows: [] }), '{\n  "columns": ["Α"],\n  "rows": []\n}\n');
+  assert.ok(isUrl('https://example.com/a?b=1') && !isUrl('όχι url'));
+  assert.deepEqual(parsePasted('Jira\thttps://jira.example.com\tproject\r\n\nhttps://only.example.com\n', ['Τίτλος', 'URL', 'Κατηγορία']), [
+    ['Jira', 'https://jira.example.com', 'project'],
+    ['', 'https://only.example.com'],
+  ]);
+});

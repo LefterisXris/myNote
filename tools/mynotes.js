@@ -33,6 +33,7 @@ Read:
 
 Write:
   new-day                             create today's journal section, move open tasks into it
+  context                             what the user wrote about himself, his goals and his project (notebook Me)
   capture "<text>"                    add a task at the end of today's section
   add-note "<text>"                   add a plain line (no checkbox) at the end of the day's section
   reorder <rowId> [<rowId> ...]       move these rows, in this order, to the top of the day's section
@@ -204,6 +205,20 @@ const remindersWithState = (ctx) =>
 const commands = {
   info(ctx) {
     return { dataDir: ctx.dataDir, today: ctx.today, isoWeek: isoWeek(ctx.today), journalPath: journalPath(ctx.today), notebooks: ctx.store.tree() };
+  },
+
+  /** Ό,τι έχει γράψει ο χρήστης για τον εαυτό του στο notebook Me, χωρίς τις ερωτήσεις-οδηγούς. */
+  context(ctx) {
+    const pages = ctx.store
+      .tree()
+      .filter((nb) => nb.name === 'Me')
+      .flatMap((nb) => nb.tabs.flatMap((t) => t.pages.filter((p) => p.type === 'page')))
+      .map((p) => {
+        const lines = ctx.store.readPage(p.path).content.split(/\r?\n/).filter((l) => !/^\*[^*].*\*$/.test(l.trim()));
+        const filled = lines.some((l) => l.trim() && !/^#{1,6}\s/.test(l));
+        return { path: p.path, title: p.name, filled, content: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() };
+      });
+    return { notebook: 'Me', filled: pages.some((p) => p.filled), pages };
   },
 
   agenda(ctx) {

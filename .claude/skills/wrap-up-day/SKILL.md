@@ -12,6 +12,7 @@ Talk to the user in Greek. Keep the data as it is written (Greek task text, `@ha
 ## Rules
 
 - First read `docs/data-format.md`. It defines the row syntax and the editing rules.
+- Then run `node tools/mynotes.js context`. It returns what the user wrote about himself, his goals, his project and how he wants to work (the `Me` notebook). Use it to judge what matters and how to phrase things. If `filled` is false he has not written it yet: carry on without it and mention once that filling in the `Me` notebook will make the advice better.
 - Get and change data with `node tools/mynotes.js <command>` (run from the app root). Do not rewrite the journal by hand when a command exists.
 - Never change or reuse a `^id`. Refer to tasks by their text when talking to the user and by id in commands.
 - Before any write command, show the user exactly what will change and wait for a yes. One confirmation can cover a batch you have listed.

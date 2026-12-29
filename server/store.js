@@ -3,6 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
+import { TABLE_EXT, emptyTable, serializeTable } from '../shared/table.js';
+
+/** Τα είδη σελίδας: κείμενο (.md) και πίνακας (.table.json). */
+const PAGE_EXTS = [TABLE_EXT, '.md'];
+export const pageExt = (rel) => PAGE_EXTS.find((e) => String(rel).endsWith(e)) || null;
+
 export class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -84,7 +90,7 @@ export function createStore(root) {
   for (const d of [dirs.notebooks, dirs.assets, dirs.notes, dirs.people]) fs.mkdirSync(d, { recursive: true });
 
   const pageFile = (rel) => {
-    if (!rel || !rel.endsWith('.md')) throw new HttpError(400, 'Μη έγκυρη σελίδα');
+    if (!rel || !pageExt(rel)) throw new HttpError(400, 'Μη έγκυρη σελίδα');
     return safeJoin(dirs.notebooks, rel);
   };
 
@@ -127,17 +133,18 @@ export function createStore(root) {
         name: nb,
         tabs: ordered(nbDir, sorted(listDir(nbDir).filter((e) => e.isDirectory()), desc)).map((tab) => ({
           name: tab,
-          pages: sorted(listDir(path.join(nbDir, tab)).filter((e) => e.isFile() && e.name.endsWith('.md')), desc).map(
-            (file) => ({ name: file.slice(0, -3), path: `${nb}/${tab}/${file}` }),
-          ),
+          pages: sorted(listDir(path.join(nbDir, tab)).filter((e) => e.isFile() && pageExt(e.name)), desc).map((file) => {
+            const ext = pageExt(file);
+            return { name: file.slice(0, -ext.length), path: `${nb}/${tab}/${file}`, type: ext === TABLE_EXT ? 'table' : 'page' };
+          }),
         })),
       };
     });
   }
 
-  function allPagePaths() {
-    return tree().flatMap((nb) => nb.tabs.flatMap((t) => t.pages.map((p) => p.path)));
-  }
+  const pathsOfType = (type) => tree().flatMap((nb) => nb.tabs.flatMap((t) => t.pages.filter((p) => p.type === type).map((p) => p.path)));
+  const allPagePaths = () => pathsOfType('page');
+  const tablePaths = () => pathsOfType('table');
 
   function readPage(rel) {
     const content = readText(pageFile(rel));
@@ -156,15 +163,16 @@ export function createStore(root) {
   }
 
   /** kind: notebook | tab | page. parent: '' | 'Notebook' | 'Notebook/Tab'. */
-  function create(kind, parent, name) {
+  function create(kind, parent, name, type) {
     const clean = sanitizeName(name);
     const depth = parent ? parent.split('/').length : 0;
     const expected = { notebook: 0, tab: 1, page: 2 }[kind];
     if (expected === undefined || depth !== expected) throw new HttpError(400, 'Μη έγκυρη θέση');
-    const rel = (parent ? `${parent}/` : '') + clean + (kind === 'page' ? '.md' : '');
+    const ext = kind !== 'page' ? '' : type === 'table' ? TABLE_EXT : '.md';
+    const rel = (parent ? `${parent}/` : '') + clean + ext;
     const full = safeJoin(dirs.notebooks, rel);
     if (fs.existsSync(full)) throw new HttpError(409, 'Υπάρχει ήδη κάτι με αυτό το όνομα');
-    if (kind === 'page') writeAtomic(full, '\n');
+    if (kind === 'page') writeAtomic(full, type === 'table' ? serializeTable(emptyTable()) : '\n');
     else fs.mkdirSync(full, { recursive: true });
     return { path: rel };
   }
@@ -172,9 +180,10 @@ export function createStore(root) {
   function rename(rel, name) {
     const from = safeJoin(dirs.notebooks, rel);
     if (!fs.existsSync(from)) throw new HttpError(404, 'Δεν βρέθηκε');
-    const isPage = rel.endsWith('.md');
+    const ext = pageExt(rel) || '';
+    const isPage = !!ext;
     const parent = rel.includes('/') ? rel.slice(0, rel.lastIndexOf('/') + 1) : '';
-    const toRel = parent + sanitizeName(name) + (isPage ? '.md' : '');
+    const toRel = parent + sanitizeName(name) + ext;
     const to = safeJoin(dirs.notebooks, toRel);
     if (to.toLowerCase() !== from.toLowerCase() && fs.existsSync(to)) throw new HttpError(409, 'Υπάρχει ήδη κάτι με αυτό το όνομα');
     fs.renameSync(from, to);
@@ -370,6 +379,7 @@ export function createStore(root) {
     dirs,
     tree,
     allPagePaths,
+    tablePaths,
     pageFile,
     readPage,
     writePage,

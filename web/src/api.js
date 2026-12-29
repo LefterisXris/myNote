@@ -21,7 +21,7 @@ export const api = {
   page: (path) => call('GET', `/api/page?${q({ path })}`),
   savePage: (path, content, baseVersion, options = {}) =>
     call('PUT', '/api/page', { path, content, baseVersion, force: options.force }, options),
-  create: (kind, parent, name) => call('POST', '/api/fs/create', { kind, parent, name }),
+  create: (kind, parent, name, type) => call('POST', '/api/fs/create', { kind, parent, name, type }),
   rename: (path, name) => call('POST', '/api/fs/rename', { path, name }),
   move: (path, tab) => call('POST', '/api/fs/move', { path, tab }),
   order: (parent, order) => call('POST', '/api/fs/order', { parent, order }),

@@ -3,6 +3,7 @@ import DocEditor from './DocEditor.jsx';
 import TasksView from './TasksView.jsx';
 import PeopleView from './PeopleView.jsx';
 import TabBar from './TabBar.jsx';
+import TableView from './TableView.jsx';
 import DashboardView from './DashboardView.jsx';
 import CalendarView from './CalendarView.jsx';
 import RemindersView from './RemindersView.jsx';
@@ -106,7 +107,7 @@ export default function App() {
     const [nb, tab] = path.split('/');
     setSel({ nb, tab, path });
     setView('page');
-    setJump(target.line != null || target.rowId || target.heading ? { ...target, nonce: ++nonce.current } : null);
+    setJump(target.line != null || target.rowId || target.heading || target.row != null ? { ...target, nonce: ++nonce.current } : null);
   }, []);
 
   const openNote = useCallback((id, title) => {
@@ -235,10 +236,10 @@ export default function App() {
       return null;
     }
   };
-  const add = async (kind, parent, label) => {
+  const add = async (kind, parent, label, type) => {
     const name = window.prompt(`Όνομα για ${label}:`);
     if (!name?.trim()) return;
-    const result = await act(() => api.create(kind, parent, name));
+    const result = await act(() => api.create(kind, parent, name, type));
     if (!result) return;
     const [nb, tabName] = result.path.split('/');
     setSel({ nb, tab: tabName ?? null, path: kind === 'page' ? result.path : null });
@@ -451,7 +452,11 @@ export default function App() {
                 {page ? (
                   <>
                     <h1 className="page-title">{page.name}</h1>
-                    <DocEditor key={page.path} source={source} jump={jump} title={page.name} allowTemplates={notebook.name !== 'Templates'} />
+                    {page.type === 'table' ? (
+                      <TableView key={page.path} path={page.path} jump={jump} />
+                    ) : (
+                      <DocEditor key={page.path} source={source} jump={jump} title={page.name} allowTemplates={notebook.name !== 'Templates'} />
+                    )}
                   </>
                 ) : (
                   <div className="empty">
@@ -482,14 +487,20 @@ export default function App() {
                           setJump(null);
                         }}
                       >
+                        {p.type === 'table' && <span className="page-kind" title="Πίνακας">▦</span>}
                         <span className="page-name">{p.name}</span>
                         <ItemActions path={p.path} name={p.name} label={`σελίδα "${p.name}"`} onMove={() => setMoving(p)} />
                       </div>
                     ))}
                     {tab && (
+                      <>
                       <button type="button" className="page-add" onClick={() => add('page', `${notebook.name}/${tab.name}`, 'τη νέα σελίδα')}>
                         ＋ Νέα σελίδα
                       </button>
+                      <button type="button" className="page-add" onClick={() => add('page', `${notebook.name}/${tab.name}`, 'τον νέο πίνακα', 'table')} title="Πίνακας με φίλτρο και ταξινόμηση, π.χ. για links">
+                        ▦ Νέος πίνακας
+                      </button>
+                      </>
                     )}
                   </>
                 )}

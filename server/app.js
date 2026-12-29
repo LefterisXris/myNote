@@ -6,7 +6,7 @@ import { createStore, HttpError } from './store.js';
 import { createIndex } from './indexer.js';
 import { createTimelog } from './timelog.js';
 import { ensureDay, capture, carryPreview, localDate, journalPath } from './journal.js';
-import { seed, ensureTemplates } from './seed.js';
+import { seed, ensureTemplates, ensureContext } from './seed.js';
 import { createReminders } from './reminders.js';
 import { STATUSES, DAY_HEADING_RE } from '../shared/rows.js';
 
@@ -54,6 +54,7 @@ export function createApp({ dataDir, distDir }) {
   const store = createStore(dataDir);
   seed(store);
   ensureTemplates(store);
+  ensureContext(store);
   const reminders = createReminders(dataDir);
   const index = createIndex(store);
   const timelog = createTimelog(dataDir);
@@ -118,8 +119,8 @@ export function createApp({ dataDir, distDir }) {
   });
 
   route('POST', '/api/fs/create', async ({ req }) => {
-    const { kind, parent, name } = await readJson(req);
-    const result = store.create(kind, parent || '', name);
+    const { kind, parent, name, type } = await readJson(req);
+    const result = store.create(kind, parent || '', name, type);
     index.rescan();
     return result;
   });

@@ -9,7 +9,8 @@ import {
   DAY_HEADING_RE,
   MENTION_RE,
 } from '../shared/rows.js';
-import { readText, writeAtomic, HttpError } from './store.js';
+import { readText, writeAtomic, HttpError, pageExt } from './store.js';
+import { parseTable, TABLE_EXT } from '../shared/table.js';
 
 const FENCE_RE = /^\s*(```|~~~)/;
 export const TEMPLATES = 'Templates';
@@ -25,6 +26,18 @@ export function createIndex(store) {
   const pages = new Map();
   /** id -> row */
   let rowsById = new Map();
+  /** path -> { rows, folded } για τους πίνακες */
+  const tables = new Map();
+
+  function loadTable(rel) {
+    const content = readText(store.pageFile(rel));
+    if (content === null) {
+      tables.delete(rel);
+      return;
+    }
+    const { rows } = parseTable(content);
+    tables.set(rel, { rows, folded: rows.map((r) => fold(r.join(' '))) });
+  }
 
   function analyse(rel, lines) {
     const rows = [];
@@ -109,6 +122,10 @@ export function createIndex(store) {
   }
 
   function refresh(rel) {
+    if (pageExt(rel) === TABLE_EXT) {
+      loadTable(rel);
+      return;
+    }
     load(rel);
     rebuildRowMap();
   }
@@ -119,6 +136,9 @@ export function createIndex(store) {
     for (const rel of [...pages.keys()]) if (!keep.has(rel)) pages.delete(rel);
     for (const rel of paths) load(rel);
     rebuildRowMap();
+    const tablePaths = store.tablePaths();
+    for (const rel of [...tables.keys()]) if (!tablePaths.includes(rel)) tables.delete(rel);
+    for (const rel of tablePaths) loadTable(rel);
   }
 
   function rows() {
@@ -153,8 +173,15 @@ export function createIndex(store) {
     if (!terms.length) return [];
     const hit = (text) => terms.every((t) => text.includes(t));
     const results = [];
-    for (const rel of pages.keys()) {
-      if (hit(fold(rel))) results.push({ type: 'page', path: rel, line: 0, text: rel.slice(0, -3).split('/').pop() });
+    for (const rel of [...pages.keys(), ...tables.keys()]) {
+      if (hit(fold(rel))) results.push({ type: 'page', path: rel, line: 0, text: rel.slice(0, -pageExt(rel).length).split('/').pop() });
+    }
+    for (const [rel, table] of tables) {
+      for (let n = 0; n < table.rows.length && results.length < limit; n++) {
+        if (!hit(table.folded[n])) continue;
+        const cells = table.rows[n].filter(Boolean);
+        results.push({ type: 'table', path: rel, row: n, text: cells[0] || '', detail: cells.slice(1).join(' · ') });
+      }
     }
     for (const p of store.people()) {
       const hay = fold([p.handle, p.name, p.role, p.team, p.company, p.email, p.phone, p.areas, p.notes].join(' '));

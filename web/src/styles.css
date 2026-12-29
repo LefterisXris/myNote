@@ -727,3 +727,39 @@ button.tok { cursor: pointer; }
 .note-chip .note-icon { width: 13px; height: 13px; vertical-align: 0; stroke-width: 2; }
 .tb .note-icon { width: 15px; height: 15px; vertical-align: -3px; }
 .note-title .note-icon { margin-right: 4px; }
+
+/* ---------- πίνακες */
+.page-kind { color: var(--muted); margin-right: 6px; font-size: 12px; }
+.table-page { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.table-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 24px; border-bottom: 1px solid var(--border); }
+.table-filter { flex: 1; min-width: 200px; max-width: 420px; }
+.table-count { color: var(--muted); font-size: 12px; margin-right: auto; }
+.table-bar button:not(.primary) { border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; }
+.table-scroll { flex: 1; overflow: auto; padding: 0 24px 60px; }
+.data-table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.data-table th { position: sticky; top: 0; z-index: 2; background: var(--bg); text-align: left; padding: 0; border-bottom: 2px solid var(--border); white-space: nowrap; }
+.th-inner { display: flex; align-items: center; }
+.th-name { flex: 1; text-align: left; padding: 8px 10px; font-weight: 650; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+.th-name:hover, th.sorted .th-name { color: var(--accent); }
+.sort-mark { margin-left: 6px; font-size: 9px; }
+.th-tool { visibility: hidden; color: var(--muted); padding: 0 4px; font-size: 11px; }
+.data-table th:hover .th-tool { visibility: visible; }
+.th-tool:hover { color: var(--text); }
+.data-table td { padding: 0 10px; height: 32px; border-bottom: 1px solid var(--border); max-width: 460px; cursor: text; }
+.data-table td.editing { padding: 0 4px; }
+.data-table tbody tr:hover { background: var(--panel); }
+.data-table tr.flash { animation: flash 2s ease-out; }
+.cell-text, .cell-link a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell-link { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cell-link a { color: var(--accent); min-width: 0; }
+.cell-edit, .row-delete { visibility: hidden; color: var(--muted); font-size: 11px; padding: 0 4px; flex-shrink: 0; }
+.data-table tr:hover .cell-edit, .data-table tr:hover .row-delete { visibility: visible; }
+.cell-edit:hover { color: var(--text); }
+.row-delete:hover { color: var(--danger); }
+.row-tools-col { width: 28px; padding: 0 !important; text-align: center; }
+.cell-input { width: 100%; min-width: 120px; height: 26px; padding: 0 6px; border: 1px solid var(--accent); border-radius: 4px; font-size: 14px; }
+.paste-area { width: 100%; font: 13px/1.4 Consolas, monospace; resize: vertical; margin: 8px 0; white-space: pre; }
+.modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.modal-actions .note { margin: 0 auto 0 0; }
+.modal-actions button:not(.primary) { border: 1px solid var(--border); border-radius: 6px; padding: 4px 12px; }
+.modal-actions button:disabled { opacity: 0.5; cursor: default; }

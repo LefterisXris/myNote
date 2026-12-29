@@ -102,7 +102,7 @@ test('journal: νέα ημέρα μεταφέρει τα ανοιχτά tasks σ
 test('api: σελίδες, tasks, αναζήτηση, χρόνος, επαφές', async () => {
   await withServer(async ({ call, read }) => {
     const tree = (await call('GET', '/api/tree')).body;
-    assert.deepEqual(tree.map((n) => n.name), ['Backlog', 'Journal', 'Links', 'Responsibilities', 'Team', 'Templates', 'Tools']);
+    assert.deepEqual(tree.map((n) => n.name), ['Backlog', 'Journal', 'Links', 'Me', 'Responsibilities', 'Team', 'Templates', 'Tools']);
 
     await call('POST', '/api/fs/create', { kind: 'notebook', parent: '', name: 'Δοκιμή' });
     await call('POST', '/api/fs/create', { kind: 'tab', parent: 'Δοκιμή', name: 'Tab' });
@@ -234,5 +234,32 @@ test('api: υπενθυμίσεις, πρότυπα, χρόνος με κείμ�
     assert.ok((await call('GET', '/api/export')).body.files.some((f) => f.path === 'reminders.json'));
     await call('POST', '/api/reminders/delete', { id: rem.id });
     assert.deepEqual((await call('GET', '/api/reminders')).body, []);
+  });
+});
+
+test('api: πίνακες και notebook Me', async () => {
+  await withServer(async ({ call, read }) => {
+    const tree = (await call('GET', '/api/tree')).body;
+    const links = tree.find((n) => n.name === 'Links').tabs[0].pages;
+    assert.deepEqual(links.map((p) => [p.name, p.type, p.path]), [['Links', 'table', 'Links/Γενικά/Links.table.json']]);
+    assert.deepEqual(tree.find((n) => n.name === 'Me').tabs[0].pages.map((p) => p.name), ['1 Ποιος είμαι', '2 Στόχοι', '3 Project', '4 Τρόπος δουλειάς']);
+    // οι ερωτήσεις-οδηγοί δεν είναι tasks
+    assert.ok(!(await call('GET', '/api/rows')).body.rows.some((r) => r.path.startsWith('Me/')));
+
+    const created = (await call('POST', '/api/fs/create', { kind: 'page', parent: 'Links/Γενικά', name: 'Εργαλεία', type: 'table' })).body;
+    assert.equal(created.path, 'Links/Γενικά/Εργαλεία.table.json');
+    const loaded = (await call('GET', '/api/page?path=' + encodeURIComponent(created.path))).body;
+    assert.deepEqual(JSON.parse(loaded.content), { columns: ['Τίτλος', 'URL', 'Κατηγορία', 'Σημειώσεις'], rows: [] });
+    const content = '{\n  "columns": ["Τίτλος","URL"],\n  "rows": [\n    ["Πύλη Azure","https://portal.azure.com"],\n    ["Grafana","https://grafana.example.com"]\n  ]\n}\n';
+    assert.equal((await call('PUT', '/api/page', { path: created.path, content, baseVersion: loaded.version })).status, 200);
+    assert.equal(read(created.path), content);
+
+    // η αναζήτηση βρίσκει γραμμές πινάκων, χωρίς τόνους
+    const hits = (await call('GET', '/api/search?q=' + encodeURIComponent('πυλη'))).body;
+    assert.deepEqual(hits.filter((h) => h.type === 'table').map((h) => [h.path, h.row, h.text]), [[created.path, 0, 'Πύλη Azure']]);
+
+    const renamed = (await call('POST', '/api/fs/rename', { path: created.path, name: 'Tools' })).body;
+    assert.equal(renamed.path, 'Links/Γενικά/Tools.table.json');
+    assert.equal((await call('GET', '/api/search?q=grafana')).body.find((h) => h.type === 'table').path, renamed.path);
   });
 });

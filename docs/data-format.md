@@ -11,6 +11,9 @@ The data folder is resolved in this order: `--data <dir>` on the command line, t
   notebooks/<notebook>/<tab>/<page>.md      pages, always exactly three levels
   notebooks/Journal/<year>/<YYYY-MM>.md     the journal, one page per month
   notebooks/Templates/<tab>/<name>.md       page templates, not real content
+  notebooks/Me/Context/*.md                 who the user is, goals, project, way of working
+  notebooks/<nb>/<tab>/<name>.table.json    a table page (for example the links list)
+  notebooks/<notebook>/_order.json          manual order of the tabs of that notebook
   notes/<id>.md                             long notes attached to one row
   people/<handle>.md                        contacts
   assets/                                   pasted images
@@ -21,6 +24,26 @@ The data folder is resolved in this order: `--data <dir>` on the command line, t
 ```
 
 The app watches the folder. A change made by a command or an editor shows up in the open app within a second, so there is no need to restart anything. The user may be typing in the same page, so keep edits small and quick.
+
+## The user's context
+
+The `Me` notebook holds what the user wrote about himself: who he is, his goals, his project and how he wants to work. `node tools/mynotes.js context` returns it as `{ filled, pages: [{ path, title, filled, content }] }`, without the italic guide questions that come with a new installation. Read it before giving advice or setting priorities. Change these pages only when the user asks.
+
+## Table pages
+
+A page whose file ends in `.table.json` is a table, shown in the app with filtering, sorting and in-place editing. The format is:
+
+```json
+{
+  "columns": ["Τίτλος","URL","Κατηγορία","Σημειώσεις"],
+  "rows": [
+    ["Jira board","https://jira.example.com/boards/orion","project",""],
+    ["Azure portal","https://portal.azure.com","azure","subscriptions"]
+  ]
+}
+```
+
+Every row has one string per column and sits on its own line. To add entries, append rows to `rows`; keep the one-row-per-line layout and valid JSON. Cells that hold a URL are shown as links. Table rows are not tasks and have no ids. `node tools/mynotes.js search "<text>"` also searches table rows (results of type `table` with `path` and `row`).
 
 ## Pages and rows
 

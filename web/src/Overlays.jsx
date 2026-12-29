@@ -17,7 +17,7 @@ function useEscape(onClose) {
   }, [onClose]);
 }
 
-const ICONS = { page: '📄', person: '👤', line: '·' };
+const ICONS = { page: '📄', person: '👤', line: '·', table: '▦' };
 const STATUS_ICONS = { todo: '☐', doing: '◐', waiting: '⏸', backlog: '▫', done: '☑' };
 
 export function Palette({ onClose }) {
@@ -59,6 +59,7 @@ export function Palette({ onClose }) {
     const replace = previewed.current;
     previewed.current = true;
     if (r.type === 'person') ui.openPerson(r.handle, { replace });
+    else if (r.type === 'table') ui.openPage(r.path, { row: r.row, replace });
     else ui.openPage(r.path, { line: r.type === 'line' ? r.line : 0, noFocus: preview, replace });
     if (preview) setTimeout(() => inputRef.current?.focus(), 200);
     else onClose();
@@ -113,7 +114,7 @@ export function Palette({ onClose }) {
         {results.map((r, i) => (
           <button
             type="button"
-            key={`${r.type}:${r.path || r.handle}:${r.line ?? ''}`}
+            key={`${r.type}:${r.path || r.handle}:${r.line ?? r.row ?? ''}`}
             className={i === index ? 'active' : ''}
             onClick={() => select(i)}
             onDoubleClick={() => show(r, false)}
@@ -121,7 +122,9 @@ export function Palette({ onClose }) {
             <span className="pal-icon">{r.status ? STATUS_ICONS[r.status] : ICONS[r.type]}</span>
             <span className="pal-text">{r.text || '(κενό)'}</span>
             <span className="pal-detail">
-              {r.type === 'person' ? `@${r.handle}${r.detail ? ` · ${r.detail}` : ''}` : r.path.slice(0, -3).replaceAll('/', ' › ')}
+              {r.type === 'person'
+                ? `@${r.handle}${r.detail ? ` · ${r.detail}` : ''}`
+                : `${r.type === 'table' && r.detail ? `${r.detail.slice(0, 60)} · ` : ''}${r.path.replace(/\.(md|table\.json)$/, '').replaceAll('/', ' › ')}`}
             </span>
           </button>
         ))}
