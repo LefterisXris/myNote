@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { dialog } from './dialog.jsx';
 import { useStore, refresh, ui, fold, setSaveState } from './store.js';
 import { KIND_EMOJI } from '../../shared/rows.js';
 
@@ -64,7 +65,8 @@ function PersonCard({ handle }) {
   };
 
   const remove = async () => {
-    if (!window.confirm(`Διαγραφή της επαφής @${handle};`)) return;
+    const ok = await dialog.confirm({ title: 'Διαγραφή επαφής', message: `Να διαγραφεί η επαφή @${handle};`, confirmText: 'Διαγραφή', danger: true });
+    if (!ok) return;
     latest.current = null;
     await api.removePerson(handle).catch((err) => ui.toast(err.message));
     await refresh('people');
@@ -112,8 +114,8 @@ export default function PeopleView({ selected, onSelect }) {
   const current = people.find((p) => p.handle === selected) || null;
 
   const add = async () => {
-    const handle = window.prompt('Handle της νέας επαφής (π.χ. maria ή maria.p):');
-    if (!handle?.trim()) return;
+    const handle = await dialog.prompt({ title: 'Νέα επαφή', label: 'Handle', placeholder: 'π.χ. maria ή maria.p', hint: 'Με αυτό θα την αναφέρεις στις σημειώσεις, ως @handle.', confirmText: 'Δημιουργία' });
+    if (!handle) return;
     try {
       const clean = handle.trim().replace(/^@/, '').toLowerCase();
       await api.createPerson({ handle: clean, name: '' });

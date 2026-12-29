@@ -4,6 +4,7 @@ import TasksView from './TasksView.jsx';
 import PeopleView from './PeopleView.jsx';
 import TabBar from './TabBar.jsx';
 import TableView from './TableView.jsx';
+import { dialog, DialogHost } from './dialog.jsx';
 import DashboardView from './DashboardView.jsx';
 import CalendarView from './CalendarView.jsx';
 import RemindersView from './RemindersView.jsx';
@@ -184,11 +185,13 @@ export default function App() {
       await flushAll();
       const info = await api.today();
       if (!info.exists || info.carry > 0) {
-        const ok = window.confirm(
-          info.exists
-            ? `Να μεταφερθούν ${info.carry} ανοιχτά tasks από την προηγούμενη ημέρα στη σημερινή (${info.date});`
-            : `Να ξεκινήσει η ημέρα ${info.date}; Τα ανοιχτά tasks της προηγούμενης ημέρας θα μεταφερθούν στη νέα.`,
-        );
+        const ok = await dialog.confirm({
+          title: info.exists ? 'Μεταφορά ανοιχτών tasks' : `Νέα ημέρα: ${info.date}`,
+          message: info.exists
+            ? `Να μεταφερθούν ${info.carry} ανοιχτά tasks από την προηγούμενη ημέρα στη σημερινή;`
+            : 'Τα ανοιχτά tasks της προηγούμενης ημέρας θα μεταφερθούν στη νέα.',
+          confirmText: info.exists ? 'Μεταφορά' : 'Ξεκίνα την ημέρα',
+        });
         if (!ok) {
           if (info.pageExists) openPage(info.path, { heading: info.date, line: 0 });
           return;
@@ -237,8 +240,9 @@ export default function App() {
     }
   };
   const add = async (kind, parent, label, type) => {
-    const name = window.prompt(`Όνομα για ${label}:`);
-    if (!name?.trim()) return;
+    const titles = { notebook: 'Νέο notebook', tab: 'Νέο tab', page: type === 'table' ? 'Νέος πίνακας' : 'Νέα σελίδα' };
+    const name = await dialog.prompt({ title: titles[kind], label: 'Όνομα', confirmText: 'Δημιουργία' });
+    if (!name) return;
     const result = await act(() => api.create(kind, parent, name, type));
     if (!result) return;
     const [nb, tabName] = result.path.split('/');
@@ -246,8 +250,8 @@ export default function App() {
     setView('page');
   };
   const rename = async (path, current) => {
-    const name = window.prompt('Νέο όνομα:', current);
-    if (!name?.trim() || name.trim() === current) return;
+    const name = await dialog.prompt({ title: 'Μετονομασία', label: 'Νέο όνομα', initial: current, confirmText: 'Μετονομασία' });
+    if (!name || name === current) return;
     const result = await act(() => api.rename(path, name));
     if (!result) return;
     const parts = result.path.split('/');
@@ -258,7 +262,14 @@ export default function App() {
     }));
   };
   const remove = async (path, label) => {
-    if (!window.confirm(`Διαγραφή: ${label};\n\nΘα μεταφερθεί στον φάκελο .trash των δεδομένων.`)) return;
+    const ok = await dialog.confirm({
+      title: 'Διαγραφή',
+      message: `Να διαγραφεί ${label.replace(/^(notebook|tab)/, (w) => `το ${w}`).replace(/^σελίδα/, 'η σελίδα')};`,
+      hint: 'Δεν χάνεται οριστικά: μεταφέρεται στον φάκελο .trash των δεδομένων.',
+      confirmText: 'Διαγραφή',
+      danger: true,
+    });
+    if (!ok) return;
     await act(() => api.remove(path));
   };
 
@@ -270,14 +281,18 @@ export default function App() {
   };
   const importData = async (file) => {
     if (!file) return;
-    const ok = window.confirm(
-      `Επαναφορά από το "${file.name}";\n\nΌλα τα τωρινά δεδομένα θα αντικατασταθούν. Τα τωρινά μεταφέρονται στον φάκελο .trash των δεδομένων.`,
-    );
+    const ok = await dialog.confirm({
+      title: 'Import δεδομένων',
+      message: `Να γίνει επαναφορά από το "${file.name}"; Όλα τα τωρινά δεδομένα θα αντικατασταθούν.`,
+      hint: 'Τα τωρινά δεδομένα μεταφέρονται πρώτα στον φάκελο .trash.',
+      confirmText: 'Αντικατάσταση',
+      danger: true,
+    });
     if (!ok) return;
     try {
       await flushAll();
       const result = await api.importData(await file.text());
-      window.alert(`Η επαναφορά ολοκληρώθηκε: ${result.files} αρχεία.`);
+      await dialog.alert({ title: 'Η επαναφορά ολοκληρώθηκε', message: `Φορτώθηκαν ${result.files} αρχεία. Η εφαρμογή θα ανανεωθεί.` });
       window.location.reload();
     } catch (err) {
       toast(`Η επαναφορά απέτυχε: ${err.message}`);
@@ -538,6 +553,7 @@ export default function App() {
       )}
       {palette && <Palette onClose={() => setPalette(false)} />}
       {capture && <CaptureDialog onClose={() => setCapture(false)} />}
+      <DialogHost />
       <div className="toasts">
         {toasts.map((t) => (
           <div key={t.id} className="toast">{t.message}</div>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
 import { fileListeners, flushers, setSaveState, ui, fold } from './store.js';
 import { Modal } from './Overlays.jsx';
+import { dialog } from './dialog.jsx';
 import { parseTable, serializeTable, parsePasted, isUrl } from '../../shared/table.js';
 
 const collator = new Intl.Collator('el', { numeric: true, sensitivity: 'base' });
@@ -217,10 +218,13 @@ export default function TableView({ path, jump }) {
     } else if (name && name !== table.columns[col]) change((t) => { t.columns[col] = name; });
   };
 
-  const removeColumn = (col) => {
+  const removeColumn = async (col) => {
     const used = table.rows.some((r) => r[col]);
     if (table.columns.length === 1) return;
-    if (used && !window.confirm(`Διαγραφή της στήλης "${table.columns[col]}" με όλα τα δεδομένα της;`)) return;
+    if (used) {
+      const ok = await dialog.confirm({ title: 'Διαγραφή στήλης', message: `Να διαγραφεί η στήλη "${table.columns[col]}" με όλα τα δεδομένα της;`, confirmText: 'Διαγραφή', danger: true });
+      if (!ok) return;
+    }
     setSort(null);
     change((t) => {
       t.columns.splice(col, 1);

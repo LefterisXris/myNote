@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { api } from './api.js';
+import { dialog } from './dialog.jsx';
 import { useStore, refresh, ui, today } from './store.js';
 import { UNITS, UNIT_LABELS, describeRecurrence, reminderState } from '../../shared/reminders.js';
 
@@ -105,7 +106,10 @@ export default function RemindersView() {
                       type="button"
                       className="icon-btn"
                       title="Διαγραφή"
-                      onClick={() => window.confirm(`Διαγραφή της υπενθύμισης "${r.text}";`) && run(() => api.removeReminder(r.id))}
+                      onClick={async () => {
+                        const ok = await dialog.confirm({ title: 'Διαγραφή υπενθύμισης', message: `Να διαγραφεί η υπενθύμιση "${r.text}";`, confirmText: 'Διαγραφή', danger: true });
+                        if (ok) run(() => api.removeReminder(r.id));
+                      }}
                     >
                       ✕
                     </button>

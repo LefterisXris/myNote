@@ -28,6 +28,7 @@ import {
   plainText,
 } from '../../shared/rows.js';
 import { api } from './api.js';
+import { dialog } from './dialog.jsx';
 import { NOTE_ICON_HTML } from './icons.jsx';
 import { getState, refresh, toggleTimer, setTime, ui, today, fold } from './store.js';
 
@@ -107,15 +108,28 @@ export const setDue = (editor, date) => setDateToken(editor, '🎯', DUE_RE, dat
 /** Ctrl+K: link στο επιλεγμένο κείμενο. Χωρίς επιλογή μπαίνει η ίδια η διεύθυνση ως link. */
 export function promptLink(editor) {
   const current = editor.getAttributes('link').href || '';
-  const input = window.prompt('Διεύθυνση του link (κενό για αφαίρεση):', current);
-  if (input === null) return true;
-  let href = input.trim();
-  if (href && !/^([a-z][a-z0-9+.-]*:|[/#])/i.test(href)) href = `https://${href}`;
-  const chain = editor.chain().focus();
-  if (!href) chain.extendMarkRange('link').unsetLink().run();
-  else if (editor.state.selection.empty && !current) {
-    chain.insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] }).run();
-  } else chain.extendMarkRange('link').setLink({ href }).run();
+  dialog
+    .prompt({
+      title: current ? 'Αλλαγή link' : 'Νέο link',
+      label: 'Διεύθυνση',
+      initial: current,
+      placeholder: 'https://…',
+      hint: current ? 'Άφησέ το κενό για να αφαιρεθεί το link.' : undefined,
+      allowEmpty: !!current,
+    })
+    .then((input) => {
+      const chain = editor.chain().focus();
+      if (input === null) {
+        chain.run();
+        return;
+      }
+      let href = input.trim();
+      if (href && !/^([a-z][a-z0-9+.-]*:|[/#])/i.test(href)) href = `https://${href}`;
+      if (!href) chain.extendMarkRange('link').unsetLink().run();
+      else if (editor.state.selection.empty && !current) {
+        chain.insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] }).run();
+      } else chain.extendMarkRange('link').setLink({ href }).run();
+    });
   return true;
 }
 
