@@ -8,7 +8,7 @@ export function seed(store) {
   const today = localDate();
   const pages = {
     [journalPath(today)]: `${dayHeading(today)}
-- [ ] Γράψε εδώ τα tasks της ημέρας (Ctrl+1 για checkbox, Ctrl+2 για προτεραιότητα)
+[ ] Γράψε εδώ τα tasks της ημέρας (Ctrl+1 για checkbox, Ctrl+2 για προτεραιότητα)
 `,
     'Team/1-1/Πρότυπο 1-1.md': `# 1-1 με @handle
 
@@ -18,7 +18,6 @@ export function seed(store) {
 **Feedback που έδωσα:**
 **Ανάπτυξη και στόχοι:**
 **Ενέργειες:**
-- [ ]
 `,
     'Responsibilities/Γενικά/Project.md': `# Responsibilities στο project
 
@@ -27,7 +26,7 @@ export function seed(store) {
 
 `,
     'Backlog/Ιδέες/Ιδέες.md': `# Backlog ιδεών
-- [b] Πρώτη ιδέα
+[b] Πρώτη ιδέα
 `,
     'Tools/Cheatsheets/PowerShell.md': `# PowerShell
 

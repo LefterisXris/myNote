@@ -267,7 +267,71 @@ export function createStore(root) {
     trash(personFile(handle), `people__${handle}.md`);
   }
 
+  // ---- export / import όλων των δεδομένων
+
+  const ENTRIES = ['notebooks', 'notes', 'people', 'assets', 'timelog.jsonl', 'state.json'];
+  const TEXT_EXT = new Set(['.md', '.json', '.jsonl', '.txt', '.svg']);
+
+  function exportData() {
+    const files = [];
+    const folders = [];
+    const walk = (abs, rel) => {
+      const stat = fs.statSync(abs, { throwIfNoEntry: false });
+      if (!stat) return;
+      if (stat.isDirectory()) {
+        folders.push(rel);
+        for (const name of fs.readdirSync(abs)) {
+          if (!name.startsWith('.') && !name.includes('.tmp-')) walk(path.join(abs, name), `${rel}/${name}`);
+        }
+        return;
+      }
+      const text = TEXT_EXT.has(path.extname(abs).toLowerCase());
+      const encoding = text ? 'utf8' : 'base64';
+      files.push({ path: rel, encoding, content: fs.readFileSync(abs).toString(encoding) });
+    };
+    for (const entry of ENTRIES) walk(path.join(root, entry), entry);
+    return { app: 'mynotes', format: 1, exportedAt: new Date().toISOString(), folders, files };
+  }
+
+  /** Αντικαθιστά όλα τα δεδομένα. Τα προηγούμενα μεταφέρονται στο .trash. */
+  function importData(payload) {
+    if (payload?.app !== 'mynotes' || !Array.isArray(payload.files)) {
+      throw new HttpError(400, 'Το αρχείο δεν είναι backup του MyNotes');
+    }
+    const target = (rel) => {
+      const clean = String(rel).replace(/\\/g, '/');
+      if (!ENTRIES.includes(clean.split('/')[0]) || clean.split('/').some((p) => p.startsWith('.'))) {
+        throw new HttpError(400, `Μη αποδεκτή διαδρομή στο backup: ${rel}`);
+      }
+      return safeJoin(root, clean);
+    };
+    // πρώτα ελέγχουμε τα πάντα, μετά αγγίζουμε τον δίσκο
+    const files = payload.files.map((f) => {
+      if (typeof f.content !== 'string' || !['utf8', 'base64'].includes(f.encoding)) {
+        throw new HttpError(400, `Χαλασμένη εγγραφή στο backup: ${f.path}`);
+      }
+      return { file: target(f.path), data: Buffer.from(f.content, f.encoding) };
+    });
+    const folders = (payload.folders || []).map(target);
+
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backup = path.join(dirs.trash, `${stamp}__before-import`);
+    fs.mkdirSync(backup, { recursive: true });
+    for (const entry of ENTRIES) {
+      const current = path.join(root, entry);
+      if (fs.existsSync(current)) fs.renameSync(current, path.join(backup, entry));
+    }
+    for (const d of [dirs.notebooks, dirs.assets, dirs.notes, dirs.people, ...folders]) fs.mkdirSync(d, { recursive: true });
+    for (const { file, data } of files) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, data);
+    }
+    return { files: files.length };
+  }
+
   return {
+    exportData,
+    importData,
     dirs,
     tree,
     allPagePaths,

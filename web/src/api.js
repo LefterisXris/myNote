@@ -45,6 +45,8 @@ export const api = {
   newDay: () => call('POST', '/api/journal/new-day', {}),
   capture: (text) => call('POST', '/api/journal/capture', { text }),
 
+  importData: (text) => call('POST', '/api/import', text, { raw: true, headers: { 'Content-Type': 'application/json' } }),
+
   people: () => call('GET', '/api/people'),
   person: (handle) => call('GET', `/api/person?${q({ handle })}`),
   createPerson: (data) => call('POST', '/api/person', data),

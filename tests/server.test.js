@@ -77,7 +77,7 @@ test('journal: νέα ημέρα μεταφέρει τα ανοιχτά tasks σ
 
     const c = capture(app.store, 'Απάντηση στον Νίκο', '2027-01-02');
     const lines = read(jan.path).split('\n');
-    assert.match(lines[c.line], /^- \[ \] Απάντηση στον Νίκο \^[a-z0-9]{5}$/);
+    assert.match(lines[c.line], /^\[ \] Απάντηση στον Νίκο \^[a-z0-9]{5}$/);
     assert.equal(c.line, 6);
   } finally {
     await app.close();
@@ -138,6 +138,23 @@ test('api: σελίδες, tasks, αναζήτηση, χρόνος, επαφές
 
     await call('PUT', '/api/note', { id: row.id, content: 'σημειώσεις\n' });
     assert.deepEqual((await call('GET', '/api/notes')).body, [row.id]);
+
+    // export, αλλαγή, import: τα δεδομένα επιστρέφουν όπως ήταν
+    const backup = (await call('GET', '/api/export')).body;
+    assert.equal(backup.app, 'mynotes');
+    for (const p of [`notebooks/${page.path}`, 'people/maria.md', `notes/${row.id}.md`, 'timelog.jsonl']) {
+      assert.ok(backup.files.some((f) => f.path === p), p);
+    }
+    const before = read(page.path);
+    await call('PUT', '/api/page', { path: page.path, content: 'άλλο περιεχόμενο\n', force: true });
+    await call('POST', '/api/person/delete', { handle: 'maria' });
+    const imported = await call('POST', '/api/import', backup);
+    assert.equal(imported.status, 200);
+    assert.equal(read(page.path), before);
+    assert.equal((await call('GET', '/api/person?handle=maria')).body.name, 'Μαρία Π.');
+    assert.equal((await call('GET', '/api/time')).body.totals[row.id], 46);
+    assert.equal((await call('POST', '/api/import', { app: 'mynotes', files: [{ path: '../evil.md', encoding: 'utf8', content: 'x' }] })).status, 400);
+    assert.equal((await call('POST', '/api/import', { app: 'other', files: [] })).status, 400);
 
     assert.equal((await call('GET', '/api/page?path=' + encodeURIComponent('../../x.md'))).status, 400);
     await call('POST', '/api/fs/delete', { path: 'Δοκιμή' });

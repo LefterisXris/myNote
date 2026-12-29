@@ -125,7 +125,7 @@ export function capture(store, text, date = localDate()) {
   while (at > start + 1 && lines[at - 1].trim() === '') at--;
   const id = genId();
   const clean = String(text).replace(/\s*\r?\n\s*/g, ' ').trim();
-  lines.splice(at, 0, `- [ ] ${clean} ^${id}`);
+  lines.splice(at, 0, `[ ] ${clean} ^${id}`);
   writeAtomic(file, lines.join('\n') + '\n');
   return { path: rel, line: at, id };
 }

@@ -121,6 +121,8 @@ const RowParagraph = Paragraph.extend({
       'Alt-1': run(cycleCheckbox),
       'Alt-2': run(togglePriority),
       'Alt-3': run(cycleKind),
+      'Mod-.': () => this.editor.commands.toggleBulletList(),
+      'Mod-,': () => this.editor.commands.toggleOrderedList(),
       Enter: () => {
         const { $from } = this.editor.state.selection;
         const node = $from.parent;

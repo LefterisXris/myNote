@@ -48,8 +48,19 @@ export default function App() {
   const [capture, setCapture] = useState(false);
   const [notes, setNotes] = useState([]);
   const [toasts, setToasts] = useState([]);
+  const [sidebar, setSidebar] = useState(() => load('ui.sidebar', 'full')); // full | mini | hidden
+  const [pagesOpen, setPagesOpen] = useState(() => load('ui.pages', true));
+  const [theme, setTheme] = useState(() => (load('theme', 'light') === 'dark' ? 'dark' : 'light'));
+  const importRef = useRef(null);
   const nonce = useRef(0);
   const elapsed = useElapsed(time.active?.start);
+
+  useEffect(() => localStorage.setItem('ui.sidebar', JSON.stringify(sidebar)), [sidebar]);
+  useEffect(() => localStorage.setItem('ui.pages', JSON.stringify(pagesOpen)), [pagesOpen]);
+  useEffect(() => {
+    localStorage.setItem('theme', JSON.stringify(theme));
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   const toast = useCallback((message) => {
     const id = ++nonce.current;
@@ -177,6 +188,28 @@ export default function App() {
     await act(() => api.remove(path));
   };
 
+  const exportData = async () => {
+    await flushAll();
+    const link = document.createElement('a');
+    link.href = '/api/export';
+    link.click();
+  };
+  const importData = async (file) => {
+    if (!file) return;
+    const ok = window.confirm(
+      `Επαναφορά από το "${file.name}";\n\nΌλα τα τωρινά δεδομένα θα αντικατασταθούν. Τα τωρινά μεταφέρονται στον φάκελο .trash των δεδομένων.`,
+    );
+    if (!ok) return;
+    try {
+      await flushAll();
+      const result = await api.importData(await file.text());
+      window.alert(`Η επαναφορά ολοκληρώθηκε: ${result.files} αρχεία.`);
+      window.location.reload();
+    } catch (err) {
+      toast(`Η επαναφορά απέτυχε: ${err.message}`);
+    }
+  };
+
   const ItemActions = ({ path, name, label }) => (
     <span className="item-actions">
       <button type="button" title="Μετονομασία" onClick={(e) => { e.stopPropagation(); rename(path, name); }}>✎</button>
@@ -188,45 +221,85 @@ export default function App() {
 
   return (
     <div className="app">
-      <aside className="sidebar">
-        <div className="brand">MyNotes</div>
-        <nav className="nav">
-          <button type="button" onClick={goToday} title="Alt+T">
-            <span>📆</span> Σήμερα
-          </button>
-          <button type="button" className={view === 'tasks' ? 'active' : ''} onClick={() => setView('tasks')}>
-            <span>☑</span> Tasks
-          </button>
-          <button type="button" className={view === 'people' ? 'active' : ''} onClick={() => setView('people')}>
-            <span>👤</span> Επαφές
-          </button>
-          <button type="button" onClick={() => setPalette(true)}>
-            <span>🔍</span> Αναζήτηση <kbd>Ctrl K</kbd>
-          </button>
-          <button type="button" onClick={() => setCapture(true)}>
-            <span>＋</span> Καταχώριση <kbd>Alt N</kbd>
-          </button>
-        </nav>
-        <div className="section-title">
-          Notebooks
-          <button type="button" title="Νέο notebook" onClick={() => add('notebook', '', 'το νέο notebook')}>＋</button>
-        </div>
-        <div className="notebooks">
-          {tree.map((nb) => (
-            <div
-              key={nb.name}
-              className={`nb ${view === 'page' && notebook?.name === nb.name ? 'active' : ''}`}
-              onClick={() => {
-                setSel({ nb: nb.name, tab: null, path: null });
-                setView('page');
-              }}
+      {sidebar === 'hidden' ? (
+        <button type="button" className="sidebar-rail" title="Εμφάνιση μενού" onClick={() => setSidebar('full')}>
+          »
+        </button>
+      ) : (
+        <aside className={`sidebar ${sidebar}`}>
+          <div className="brand">
+            <span className="brand-name">MyNotes</span>
+            <button
+              type="button"
+              className="icon-btn"
+              title={sidebar === 'mini' ? 'Ανάπτυξη μενού' : 'Σύμπτυξη μενού'}
+              onClick={() => setSidebar(sidebar === 'mini' ? 'full' : 'mini')}
             >
-              <span className="nb-name">{nb.name}</span>
-              <ItemActions path={nb.name} name={nb.name} label={`notebook "${nb.name}" με όλα τα περιεχόμενά του`} />
-            </div>
-          ))}
-        </div>
-      </aside>
+              {sidebar === 'mini' ? '»' : '«'}
+            </button>
+            <button type="button" className="icon-btn" title="Απόκρυψη μενού" onClick={() => setSidebar('hidden')}>✕</button>
+          </div>
+          <nav className="nav">
+            <button type="button" onClick={goToday} title="Σήμερα (Alt+T)">
+              <span>📆</span> <span className="label">Σήμερα</span>
+            </button>
+            <button type="button" className={view === 'tasks' ? 'active' : ''} onClick={() => setView('tasks')} title="Tasks">
+              <span>☑</span> <span className="label">Tasks</span>
+            </button>
+            <button type="button" className={view === 'people' ? 'active' : ''} onClick={() => setView('people')} title="Επαφές">
+              <span>👤</span> <span className="label">Επαφές</span>
+            </button>
+            <button type="button" onClick={() => setPalette(true)} title="Αναζήτηση (Ctrl+K)">
+              <span>🔍</span> <span className="label">Αναζήτηση</span> <kbd>Ctrl K</kbd>
+            </button>
+            <button type="button" onClick={() => setCapture(true)} title="Καταχώριση (Alt+N)">
+              <span>＋</span> <span className="label">Καταχώριση</span> <kbd>Alt N</kbd>
+            </button>
+          </nav>
+          <div className="section-title">
+            Notebooks
+            <button type="button" title="Νέο notebook" onClick={() => add('notebook', '', 'το νέο notebook')}>＋</button>
+          </div>
+          <div className="notebooks">
+            {tree.map((nb) => (
+              <div
+                key={nb.name}
+                className={`nb ${view === 'page' && notebook?.name === nb.name ? 'active' : ''}`}
+                title={nb.name}
+                onClick={() => {
+                  setSel({ nb: nb.name, tab: null, path: null });
+                  setView('page');
+                }}
+              >
+                <span className="nb-initial">{nb.name.slice(0, 2)}</span>
+                <span className="nb-name">{nb.name}</span>
+                <ItemActions path={nb.name} name={nb.name} label={`notebook "${nb.name}" με όλα τα περιεχόμενά του`} />
+              </div>
+            ))}
+          </div>
+          <nav className="nav sidebar-foot">
+            <button type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Αλλαγή θέματος">
+              <span>{theme === 'dark' ? '☀' : '🌙'}</span> <span className="label">{theme === 'dark' ? 'Φωτεινό θέμα' : 'Σκούρο θέμα'}</span>
+            </button>
+            <button type="button" onClick={exportData} title="Export όλων των δεδομένων σε αρχείο .json">
+              <span>⬇</span> <span className="label">Export δεδομένων</span>
+            </button>
+            <button type="button" onClick={() => importRef.current?.click()} title="Import δεδομένων από αρχείο .json">
+              <span>⬆</span> <span className="label">Import δεδομένων</span>
+            </button>
+            <input
+              ref={importRef}
+              type="file"
+              accept=".json,application/json"
+              hidden
+              onChange={(e) => {
+                importData(e.target.files[0]);
+                e.target.value = '';
+              }}
+            />
+          </nav>
+        </aside>
+      )}
 
       <main className="main">
         {time.active && (
@@ -258,26 +331,6 @@ export default function App() {
               )}
             </div>
             <div className="workspace">
-              <div className="pages">
-                {tab?.pages.map((p) => (
-                  <div
-                    key={p.path}
-                    className={`page-item ${page?.path === p.path ? 'active' : ''}`}
-                    onClick={() => {
-                      setSel({ nb: notebook.name, tab: tab.name, path: p.path });
-                      setJump(null);
-                    }}
-                  >
-                    <span className="page-name">{p.name}</span>
-                    <ItemActions path={p.path} name={p.name} label={`σελίδα "${p.name}"`} />
-                  </div>
-                ))}
-                {tab && (
-                  <button type="button" className="page-add" onClick={() => add('page', `${notebook.name}/${tab.name}`, 'τη νέα σελίδα')}>
-                    ＋ Νέα σελίδα
-                  </button>
-                )}
-              </div>
               <div className="page-area">
                 {page ? (
                   <>
@@ -288,6 +341,41 @@ export default function App() {
                   <div className="empty">
                     {!notebook ? 'Δημιούργησε ένα notebook για να ξεκινήσεις.' : !tab ? 'Πρόσθεσε ένα tab με το ＋ επάνω.' : 'Πρόσθεσε μια σελίδα από αριστερά.'}
                   </div>
+                )}
+              </div>
+              <div className={`pages ${pagesOpen ? '' : 'collapsed'}`}>
+                <div className="pages-head">
+                  {pagesOpen && <span>Σελίδες</span>}
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    title={pagesOpen ? 'Σύμπτυξη σελίδων' : 'Εμφάνιση σελίδων'}
+                    onClick={() => setPagesOpen(!pagesOpen)}
+                  >
+                    {pagesOpen ? '»' : '«'}
+                  </button>
+                </div>
+                {pagesOpen && (
+                  <>
+                    {tab?.pages.map((p) => (
+                      <div
+                        key={p.path}
+                        className={`page-item ${page?.path === p.path ? 'active' : ''}`}
+                        onClick={() => {
+                          setSel({ nb: notebook.name, tab: tab.name, path: p.path });
+                          setJump(null);
+                        }}
+                      >
+                        <span className="page-name">{p.name}</span>
+                        <ItemActions path={p.path} name={p.name} label={`σελίδα "${p.name}"`} />
+                      </div>
+                    ))}
+                    {tab && (
+                      <button type="button" className="page-add" onClick={() => add('page', `${notebook.name}/${tab.name}`, 'τη νέα σελίδα')}>
+                        ＋ Νέα σελίδα
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </div>

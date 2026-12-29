@@ -194,6 +194,20 @@ export function createApp({ dataDir, distDir }) {
     return result;
   });
 
+  route('POST', '/api/import', async ({ req }) => {
+    const body = await readBody(req, 1024 * 1024 * 1024);
+    let payload;
+    try {
+      payload = JSON.parse(body.toString('utf8'));
+    } catch {
+      throw new HttpError(400, 'Το αρχείο δεν είναι έγκυρο JSON');
+    }
+    const result = store.importData(payload);
+    index.rescan();
+    timelog.reload();
+    return result;
+  });
+
   route('GET', '/api/people', () => store.people());
   route('GET', '/api/person', ({ query }) => {
     const handle = query.get('handle');
@@ -242,6 +256,16 @@ export function createApp({ dataDir, distDir }) {
         clients.add(res);
         everConnected = true;
         req.on('close', () => clients.delete(res));
+        return;
+      }
+      if (pathname === '/api/export' && req.method === 'GET') {
+        const name = `mynotes-backup-${localDate()}.json`;
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Disposition': `attachment; filename="${name}"`,
+          'Cache-Control': 'no-store',
+        });
+        res.end(JSON.stringify(store.exportData()));
         return;
       }
       if (pathname.startsWith('/api/')) {
