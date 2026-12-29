@@ -12,6 +12,8 @@ import {
 import { readText, writeAtomic, HttpError } from './store.js';
 
 const FENCE_RE = /^\s*(```|~~~)/;
+export const TEMPLATES = 'Templates';
+const isTemplate = (rel) => rel.startsWith(`${TEMPLATES}/`);
 
 /** Αφαιρεί τόνους και κάνει πεζά, για αναζήτηση στα ελληνικά. */
 export function fold(text) {
@@ -98,6 +100,10 @@ export function createIndex(store) {
     }
     const eol = content.includes('\r\n') ? '\r\n' : '\n';
     const lines = content.split(/\r?\n/);
+    if (isTemplate(rel)) {
+      pages.set(rel, { lines, folded: lines.map(fold), rows: [] });
+      return;
+    }
     if (ensureIds(lines)) writeAtomic(file, lines.join(eol));
     pages.set(rel, { lines, folded: lines.map(fold), rows: analyse(rel, lines) });
   }
@@ -169,6 +175,7 @@ export function createIndex(store) {
     const target = handle.toLowerCase();
     const out = [];
     for (const [rel, page] of pages) {
+      if (isTemplate(rel)) continue;
       let day = null;
       page.lines.forEach((line, n) => {
         const dm = DAY_HEADING_RE.exec(line);
@@ -187,5 +194,8 @@ export function createIndex(store) {
     return [...new Set(rows().flatMap((r) => r.labels))].sort();
   }
 
-  return { pages, rescan, refresh, rows, labels, row: (id) => rowsById.get(id), updateRowById, search, mentions };
+  /** Γραμμές με id αλλά χωρίς κατάσταση (π.χ. meeting με χρόνο αλλά χωρίς checkbox). */
+  const untracked = () => [...pages.values()].flatMap((p) => p.rows).filter((r) => !r.status && r.id);
+
+  return { pages, rescan, refresh, rows, untracked, labels, row: (id) => rowsById.get(id), updateRowById, search, mentions };
 }

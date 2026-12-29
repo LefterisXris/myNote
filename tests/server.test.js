@@ -88,7 +88,7 @@ test('journal: νέα ημέρα μεταφέρει τα ανοιχτά tasks σ
 test('api: σελίδες, tasks, αναζήτηση, χρόνος, επαφές', async () => {
   await withServer(async ({ call, read }) => {
     const tree = (await call('GET', '/api/tree')).body;
-    assert.deepEqual(tree.map((n) => n.name), ['Backlog', 'Journal', 'Links', 'Responsibilities', 'Team', 'Tools']);
+    assert.deepEqual(tree.map((n) => n.name), ['Backlog', 'Journal', 'Links', 'Responsibilities', 'Team', 'Templates', 'Tools']);
 
     await call('POST', '/api/fs/create', { kind: 'notebook', parent: '', name: 'Δοκιμή' });
     await call('POST', '/api/fs/create', { kind: 'tab', parent: 'Δοκιμή', name: 'Tab' });
@@ -159,5 +159,39 @@ test('api: σελίδες, tasks, αναζήτηση, χρόνος, επαφές
     assert.equal((await call('GET', '/api/page?path=' + encodeURIComponent('../../x.md'))).status, 400);
     await call('POST', '/api/fs/delete', { path: 'Δοκιμή' });
     assert.ok(!(await call('GET', '/api/tree')).body.some((n) => n.name === 'Δοκιμή'));
+  });
+});
+
+test('api: υπενθυμίσεις, πρότυπα, χρόνος με κείμενο', async () => {
+  await withServer(async ({ call, read, dataDir }) => {
+    // τα πρότυπα υπάρχουν ως notebook και τα checkbox τους δεν είναι tasks
+    const tree = (await call('GET', '/api/tree')).body;
+    assert.deepEqual(tree.find((n) => n.name === 'Templates').tabs[0].pages.map((p) => p.name), ['1-1', 'Meeting notes', 'Weekly review']);
+    assert.ok(!(await call('GET', '/api/rows')).body.rows.some((r) => r.path.startsWith('Templates/')));
+    assert.ok(!read('Templates/Γενικά/1-1.md').includes('^'));
+
+    const bad = await call('POST', '/api/reminders', { text: '', unit: 'month' });
+    assert.equal(bad.status, 400);
+    const rem = (await call('POST', '/api/reminders', { text: 'Έλεγχος αδειών', unit: 'month', interval: 1, start: '2026-01-15' })).body;
+    assert.equal(rem.lastDone, null);
+    const edited = (await call('PUT', '/api/reminders', { id: rem.id, interval: 2 })).body;
+    assert.equal(edited.interval, 2);
+    assert.equal(edited.text, 'Έλεγχος αδειών');
+    const done = (await call('POST', '/api/reminders/done', { id: rem.id, toJournal: true })).body;
+    assert.ok(done.lastDone >= '2026-12-29');
+    const rows = (await call('GET', '/api/rows')).body.rows;
+    const captured = rows.find((r) => r.text.startsWith('Έλεγχος αδειών'));
+    assert.equal(captured.status, 'todo');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'reminders.json'), 'utf8')).reminders.length, 1);
+
+    await call('POST', '/api/time/add', { id: captured.id, minutes: 20 });
+    const entries = (await call('GET', '/api/timelog')).body.entries;
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].minutes, 20);
+    assert.match(entries[0].text, /^Έλεγχος αδειών/);
+
+    assert.ok((await call('GET', '/api/export')).body.files.some((f) => f.path === 'reminders.json'));
+    await call('POST', '/api/reminders/delete', { id: rem.id });
+    assert.deepEqual((await call('GET', '/api/reminders')).body, []);
   });
 });

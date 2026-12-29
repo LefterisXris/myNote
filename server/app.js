@@ -6,7 +6,8 @@ import { createStore, HttpError } from './store.js';
 import { createIndex } from './indexer.js';
 import { createTimelog } from './timelog.js';
 import { ensureDay, capture, localDate, journalPath } from './journal.js';
-import { seed } from './seed.js';
+import { seed, ensureTemplates } from './seed.js';
+import { createReminders } from './reminders.js';
 import { STATUSES, DAY_HEADING_RE } from '../shared/rows.js';
 
 const MIME = {
@@ -52,6 +53,8 @@ async function readJson(req) {
 export function createApp({ dataDir, distDir }) {
   const store = createStore(dataDir);
   seed(store);
+  ensureTemplates(store);
+  const reminders = createReminders(dataDir);
   const index = createIndex(store);
   const timelog = createTimelog(dataDir);
   index.rescan();
@@ -139,7 +142,28 @@ export function createApp({ dataDir, distDir }) {
     return { ok: true };
   });
 
-  route('GET', '/api/rows', () => ({ rows: index.rows(), labels: index.labels() }));
+  route('GET', '/api/rows', () => ({ rows: index.rows(), untracked: index.untracked(), labels: index.labels() }));
+  route('GET', '/api/timelog', () => ({ entries: timelog.entries() }));
+
+  route('GET', '/api/reminders', () => reminders.list());
+  route('POST', '/api/reminders', async ({ req }) => reminders.create(await readJson(req)));
+  route('PUT', '/api/reminders', async ({ req }) => {
+    const { id, ...data } = await readJson(req);
+    return reminders.update(id, data);
+  });
+  route('POST', '/api/reminders/delete', async ({ req }) => {
+    reminders.remove((await readJson(req)).id);
+    return { ok: true };
+  });
+  route('POST', '/api/reminders/done', async ({ req }) => {
+    const { id, toJournal } = await readJson(req);
+    const rem = reminders.done(id);
+    if (toJournal) {
+      capture(store, `${rem.text} 🔁`);
+      index.rescan();
+    }
+    return rem;
+  });
   route('POST', '/api/rows/update', async ({ req }) => {
     const { id, status } = await readJson(req);
     if (!STATUSES.includes(status)) throw new HttpError(400, 'Μη έγκυρο status');
@@ -171,7 +195,7 @@ export function createApp({ dataDir, distDir }) {
   route('POST', '/api/time/add', async ({ req }) => {
     const { id, minutes } = await readJson(req);
     if (!id) throw new HttpError(400, 'Λείπει το id');
-    timelog.add(id, Number(minutes));
+    timelog.add(id, Number(minutes), undefined, index.row(id)?.text || '');
     return timelog.state();
   });
 
