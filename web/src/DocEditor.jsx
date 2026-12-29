@@ -346,7 +346,7 @@ export default function DocEditor({ source, jump, compact = false, title = '', a
     setTimeout(() => {
       if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(rowKey, { flash: null }));
     }, 1800);
-    editor.commands.focus();
+    if (!jump.noFocus) editor.commands.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, jump?.nonce, status === 'loading']);
 
@@ -371,7 +371,18 @@ export default function DocEditor({ source, jump, compact = false, title = '', a
           </button>
         </div>
       )}
-      <div className="editor-body" onMouseDown={(e) => e.target === e.currentTarget && editor?.commands.focus('end')}>
+      <div
+        className="editor-body"
+        onMouseDown={(e) => {
+          if (e.target !== e.currentTarget || !editor) return;
+          e.preventDefault();
+          const box = editor.view.dom.getBoundingClientRect();
+          const left = Math.min(box.right - 2, Math.max(box.left + 2, e.clientX));
+          const at = e.clientY > box.bottom ? null : editor.view.posAtCoords({ left, top: Math.max(box.top + 2, e.clientY) });
+          if (at) editor.chain().focus().setTextSelection(at.pos).run();
+          else editor.commands.focus('end');
+        }}
+      >
         {editor && status !== 'loading' && editor.isEmpty && templates.length > 0 && (
           <div className="template-chips">
             Ξεκίνα από πρότυπο:

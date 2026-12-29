@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DocEditor from './DocEditor.jsx';
 import TasksView from './TasksView.jsx';
 import PeopleView from './PeopleView.jsx';
+import TabBar from './TabBar.jsx';
 import DashboardView from './DashboardView.jsx';
 import CalendarView from './CalendarView.jsx';
 import RemindersView from './RemindersView.jsx';
@@ -60,6 +61,8 @@ export default function App() {
   const [theme, setTheme] = useState(() => (load('theme', 'light') === 'dark' ? 'dark' : 'light'));
   const [hideLabels, setHideLabels] = useState(() => load('ui.hideLabels', false));
   const [hideDone, setHideDone] = useState(() => load('ui.hideDone', false));
+  const [hideDates, setHideDates] = useState(() => load('ui.hideDates', false));
+  useEffect(() => localStorage.setItem('ui.hideDates', JSON.stringify(hideDates)), [hideDates]);
   useEffect(() => localStorage.setItem('ui.hideLabels', JSON.stringify(hideLabels)), [hideLabels]);
   useEffect(() => localStorage.setItem('ui.hideDone', JSON.stringify(hideDone)), [hideDone]);
   const importRef = useRef(null);
@@ -91,7 +94,15 @@ export default function App() {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4000);
   }, []);
 
+  // 'replace' όταν μια πλοήγηση δεν πρέπει να προσθέσει βήμα στο ιστορικό (προεπισκόπηση αναζήτησης)
+  const historyMode = useRef('push');
+  const setHistoryMode = (replace) => {
+    historyMode.current = replace ? 'replace' : 'push';
+    if (replace) setTimeout(() => { historyMode.current = 'push'; }, 80);
+  };
+
   const openPage = useCallback((path, target = {}) => {
+    setHistoryMode(target.replace);
     const [nb, tab] = path.split('/');
     setSel({ nb, tab, path });
     setView('page');
@@ -107,7 +118,8 @@ export default function App() {
     });
   }, []);
 
-  const openPerson = useCallback((handle) => {
+  const openPerson = useCallback((handle, options = {}) => {
+    setHistoryMode(options.replace);
     setPerson(handle.toLowerCase());
     setView('people');
   }, []);
@@ -129,6 +141,33 @@ export default function App() {
     const source = connect();
     return () => source.close();
   }, [toast]);
+
+  // Ιστορικό πλοήγησης: τα κουμπιά πίσω/μπροστά του ποντικιού και τα Alt+βέλη δουλεύουν όπως στον browser.
+  const lastSnapshot = useRef(null);
+  useEffect(() => {
+    const snapshot = { view, sel, person };
+    const key = JSON.stringify(snapshot);
+    if (key === lastSnapshot.current) return;
+    const first = lastSnapshot.current === null;
+    lastSnapshot.current = key;
+    if (first || historyMode.current === 'replace') window.history.replaceState(snapshot, '');
+    else window.history.pushState(snapshot, '');
+    historyMode.current = 'push';
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, sel.nb, sel.tab, sel.path, person]);
+  useEffect(() => {
+    const onPop = (e) => {
+      const s = e.state;
+      if (!s || !s.view) return;
+      lastSnapshot.current = JSON.stringify({ view: s.view, sel: s.sel, person: s.person });
+      setView(s.view);
+      setSel(s.sel);
+      setPerson(s.person);
+      setJump(null);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   useEffect(() => localStorage.setItem('nav.view', JSON.stringify(view)), [view]);
   useEffect(() => localStorage.setItem('nav.sel', JSON.stringify(sel)), [sel]);
@@ -265,7 +304,7 @@ export default function App() {
   if (!ready) return <div className="splash">MyNotes</div>;
 
   return (
-    <div className={`app ${hideLabels ? 'hide-labels' : ''} ${hideDone ? 'hide-done' : ''}`}>
+    <div className={`app ${hideLabels ? 'hide-labels' : ''} ${hideDone ? 'hide-done' : ''} ${hideDates ? 'hide-dates' : ''}`}>
       {sidebar === 'hidden' ? (
         <button type="button" className="sidebar-rail" title="Εμφάνιση μενού" onClick={() => setSidebar('full')}>
           »
@@ -339,12 +378,18 @@ export default function App() {
                 {{ saved: 'Όλα αποθηκευμένα', dirty: 'Αποθήκευση…', error: 'Σφάλμα αποθήκευσης' }[saveSummary]}
               </span>
             </div>
-            <button type="button" className={hideLabels ? 'active' : ''} onClick={() => setHideLabels(!hideLabels)} title="Απόκρυψη ή εμφάνιση των #labels">
-              <span>#</span> <span className="label">{hideLabels ? 'Εμφάνιση labels' : 'Απόκρυψη labels'}</span>
-            </button>
-            <button type="button" className={hideDone ? 'active' : ''} onClick={() => setHideDone(!hideDone)} title="Απόκρυψη ή εμφάνιση των ολοκληρωμένων γραμμών στις σελίδες">
-              <span>✓</span> <span className="label">{hideDone ? 'Εμφάνιση done' : 'Απόκρυψη done'}</span>
-            </button>
+            <div className="hide-group">
+              <span className="label hide-title">Απόκρυψη</span>
+              <button type="button" className={hideLabels ? 'on' : ''} onClick={() => setHideLabels(!hideLabels)} title="Απόκρυψη ή εμφάνιση των #labels">
+                <span className="sym">#</span><span className="label">labels</span>
+              </button>
+              <button type="button" className={hideDates ? 'on' : ''} onClick={() => setHideDates(!hideDates)} title="Απόκρυψη ή εμφάνιση των προθεσμιών (🎯) και των follow-ups (⏰)">
+                <span className="sym">⏰</span><span className="label">ημ/νίες</span>
+              </button>
+              <button type="button" className={hideDone ? 'on' : ''} onClick={() => setHideDone(!hideDone)} title="Απόκρυψη ή εμφάνιση των ολοκληρωμένων γραμμών στις σελίδες">
+                <span className="sym">✓</span><span className="label">done</span>
+              </button>
+            </div>
             <button type="button" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Αλλαγή θέματος">
               <span>{theme === 'dark' ? '☀' : '🌙'}</span> <span className="label">{theme === 'dark' ? 'Φωτεινό θέμα' : 'Σκούρο θέμα'}</span>
             </button>
@@ -380,23 +425,27 @@ export default function App() {
 
         {view === 'page' && (
           <>
-            <div className="tabs">
-              {notebook?.tabs.map((t) => (
-                <div
-                  key={t.name}
-                  className={`tab ${tab?.name === t.name ? 'active' : ''}`}
-                  onClick={() => setSel({ nb: notebook.name, tab: t.name, path: null })}
-                >
-                  {t.name}
-                  <ItemActions path={`${notebook.name}/${t.name}`} name={t.name} label={`tab "${t.name}" με όλες τις σελίδες του`} />
-                </div>
-              ))}
-              {notebook && (
-                <button type="button" className="tab add" title="Νέο tab" onClick={() => add('tab', notebook.name, 'το νέο tab')}>
-                  ＋
-                </button>
-              )}
-            </div>
+            <TabBar
+              tabs={notebook?.tabs || []}
+              active={tab?.name}
+              onSelect={(name) => setSel({ nb: notebook.name, tab: name, path: null })}
+              onCreate={async (name) => {
+                const result = await act(() => api.create('tab', notebook.name, name));
+                if (result) setSel({ nb: notebook.name, tab: result.path.split('/')[1], path: null });
+              }}
+              onRename={async (old, name) => {
+                const from = `${notebook.name}/${old}`;
+                const result = await act(() => api.rename(from, name));
+                if (!result) return;
+                setSel((s) => ({
+                  nb: notebook.name,
+                  tab: s.tab === old || !s.tab ? result.path.split('/')[1] : s.tab,
+                  path: s.path?.startsWith(`${from}/`) ? result.path + s.path.slice(from.length) : s.path,
+                }));
+              }}
+              onDelete={(name) => remove(`${notebook.name}/${name}`, `tab "${name}" με όλες τις σελίδες του`)}
+              onReorder={(names) => act(() => api.order(notebook.name, names))}
+            />
             <div className="workspace">
               <div className="page-area">
                 {page ? (

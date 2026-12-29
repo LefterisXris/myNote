@@ -689,3 +689,29 @@ button.tok { cursor: pointer; }
 .cal-col-body .cal-item .row-check { margin-right: 6px; width: 13px; height: 13px; vertical-align: -2px; pointer-events: none; }
 .cal-col-body .cal-item .row-check::after { display: none; }
 .cal-empty { color: var(--muted); text-align: center; padding: 12px; }
+
+/* ---------- tabs: σύρσιμο, μετονομασία επί τόπου */
+.tab { user-select: none; }
+.tab.dragging { opacity: 0.4; }
+.tab.drop-before { box-shadow: inset 3px 0 0 var(--accent); }
+.tab.drop-after { box-shadow: inset -3px 0 0 var(--accent); }
+.tab.editing { padding: 3px 6px; }
+.tab-input { border: 1px solid var(--accent); border-radius: 5px; padding: 2px 6px; font-weight: 600; min-width: 90px; max-width: 260px; }
+.danger-item { color: var(--danger); }
+
+/* ---------- απόκρυψη στοιχείων */
+.hide-dates .tok-due, .hide-dates .tok-deadline { display: none; }
+.hide-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 2px 10px 6px; }
+.hide-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); width: 100%; }
+.nav .hide-group button { display: inline-flex; gap: 3px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; color: var(--muted); background: var(--bg); }
+.nav .hide-group button > span:first-child { width: auto; }
+.nav .hide-group button.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 600; text-decoration: line-through; }
+.sidebar.mini .hide-group { flex-direction: column; padding: 2px 0 6px; }
+
+/* ---------- πλαίσιο αναζήτησης */
+.search-panel { position: fixed; z-index: 200; width: min(660px, 94vw); }
+.search-head { display: flex; align-items: center; gap: 10px; padding: 7px 10px 7px 14px; background: var(--panel); border-bottom: 1px solid var(--border); cursor: move; user-select: none; font-weight: 600; font-size: 13px; }
+.search-head small { flex: 1; font-size: 11px; }
+.search-head button { color: var(--muted); padding: 0 4px; }
+.search-head button:hover { color: var(--danger); }
+.search-panel .palette-list { max-height: 44vh; }

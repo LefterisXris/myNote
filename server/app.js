@@ -129,6 +129,10 @@ export function createApp({ dataDir, distDir }) {
     index.rescan();
     return result;
   });
+  route('POST', '/api/fs/order', async ({ req }) => {
+    const { parent, order } = await readJson(req);
+    return store.setOrder(parent, order);
+  });
   route('POST', '/api/fs/move', async ({ req }) => {
     const { path: rel, tab } = await readJson(req);
     const result = store.movePage(rel, tab);

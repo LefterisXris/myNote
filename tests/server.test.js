@@ -109,6 +109,19 @@ test('api: σελίδες, tasks, αναζήτηση, χρόνος, επαφές
     const page = (await call('POST', '/api/fs/create', { kind: 'page', parent: 'Δοκιμή/Tab', name: 'Σελίδα: 1?' })).body;
     assert.equal(page.path, 'Δοκιμή/Tab/Σελίδα 1.md');
 
+    // σειρά των tabs: ορίζεται με το χέρι, ακολουθεί τη μετονομασία, μπαίνει στο backup
+    const tabNames = async () => (await call('GET', '/api/tree')).body.find((n) => n.name === 'Δοκιμή').tabs.map((x) => x.name);
+    await call('POST', '/api/fs/create', { kind: 'tab', parent: 'Δοκιμή', name: 'Άλφα' });
+    await call('POST', '/api/fs/create', { kind: 'tab', parent: 'Δοκιμή', name: 'Ωμέγα' });
+    assert.deepEqual(await tabNames(), ['Άλφα', 'Ωμέγα', 'Tab']);
+    await call('POST', '/api/fs/order', { parent: 'Δοκιμή', order: ['Ωμέγα', 'Tab', 'Άλφα', 'ανύπαρκτο'] });
+    assert.deepEqual(await tabNames(), ['Ωμέγα', 'Tab', 'Άλφα']);
+    await call('POST', '/api/fs/rename', { path: 'Δοκιμή/Ωμέγα', name: 'Πρώτο' });
+    await call('POST', '/api/fs/create', { kind: 'tab', parent: 'Δοκιμή', name: 'Βήτα' });
+    assert.deepEqual(await tabNames(), ['Πρώτο', 'Tab', 'Άλφα', 'Βήτα']);
+    assert.ok((await call('GET', '/api/export')).body.files.some((f) => f.path === 'notebooks/Δοκιμή/_order.json'));
+    assert.equal((await call('POST', '/api/fs/order', { parent: '../x', order: [] })).status, 400);
+
     const loaded = (await call('GET', `/api/page?path=${encodeURIComponent(page.path)}`)).body;
     const saved = await call('PUT', '/api/page', {
       path: page.path,

@@ -128,7 +128,7 @@ export default function PeopleView({ selected, onSelect }) {
     <div className="people">
       <div className="people-list">
         <div className="people-search">
-          <input autoFocus placeholder="Αναζήτηση με όνομα ή θέμα…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input placeholder="Αναζήτηση με όνομα ή θέμα…" value={query} onChange={(e) => setQuery(e.target.value)} />
           <button type="button" onClick={add} title="Νέα επαφή">＋</button>
         </div>
         {shown.map((p) => (

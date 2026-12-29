@@ -88,6 +88,33 @@ export function createStore(root) {
     return safeJoin(dirs.notebooks, rel);
   };
 
+  const orderFile = (dir) => path.join(dir, '_order.json');
+  function readOrder(dir) {
+    try {
+      const list = JSON.parse(readText(orderFile(dir)) ?? '[]');
+      return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
+  /** Πρώτα όσα έχουν οριστεί με το χέρι, μετά τα υπόλοιπα με την προεπιλεγμένη σειρά. */
+  function ordered(dir, names) {
+    const order = readOrder(dir);
+    if (!order.length) return names;
+    const rank = (n) => (order.includes(n) ? order.indexOf(n) : order.length + names.indexOf(n));
+    return [...names].sort((a, b) => rank(a) - rank(b));
+  }
+
+  /** Ορίζει τη σειρά των tabs ενός notebook. */
+  function setOrder(notebook, order) {
+    const dir = safeJoin(dirs.notebooks, String(notebook || ''));
+    if (!notebook || notebook.includes('/') || !fs.existsSync(dir)) throw new HttpError(400, 'Μη έγκυρο notebook');
+    if (!Array.isArray(order)) throw new HttpError(400, 'Μη έγκυρη σειρά');
+    const existing = new Set(listDir(dir).filter((e) => e.isDirectory()).map((e) => e.name));
+    writeAtomic(orderFile(dir), JSON.stringify(order.filter((n) => existing.has(n)), null, 2) + '\n');
+    return { ok: true };
+  }
+
   function tree() {
     const sorted = (entries, desc) => {
       const names = entries.map((e) => e.name).sort(collator.compare);
@@ -98,7 +125,7 @@ export function createStore(root) {
       const nbDir = path.join(dirs.notebooks, nb);
       return {
         name: nb,
-        tabs: sorted(listDir(nbDir).filter((e) => e.isDirectory()), desc).map((tab) => ({
+        tabs: ordered(nbDir, sorted(listDir(nbDir).filter((e) => e.isDirectory()), desc)).map((tab) => ({
           name: tab,
           pages: sorted(listDir(path.join(nbDir, tab)).filter((e) => e.isFile() && e.name.endsWith('.md')), desc).map(
             (file) => ({ name: file.slice(0, -3), path: `${nb}/${tab}/${file}` }),
@@ -151,6 +178,13 @@ export function createStore(root) {
     const to = safeJoin(dirs.notebooks, toRel);
     if (to.toLowerCase() !== from.toLowerCase() && fs.existsSync(to)) throw new HttpError(409, 'Υπάρχει ήδη κάτι με αυτό το όνομα');
     fs.renameSync(from, to);
+    // ένα tab που μετονομάζεται κρατά τη θέση του
+    const parts = rel.split('/');
+    if (parts.length === 2 && !isPage) {
+      const dir = path.dirname(to);
+      const order = readOrder(dir);
+      if (order.includes(parts[1])) writeAtomic(orderFile(dir), JSON.stringify(order.map((n) => (n === parts[1] ? path.basename(to) : n)), null, 2) + '\n');
+    }
     return { path: toRel };
   }
 
@@ -330,6 +364,7 @@ export function createStore(root) {
   }
 
   return {
+    setOrder,
     exportData,
     importData,
     dirs,

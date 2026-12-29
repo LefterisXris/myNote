@@ -24,6 +24,7 @@ export const api = {
   create: (kind, parent, name) => call('POST', '/api/fs/create', { kind, parent, name }),
   rename: (path, name) => call('POST', '/api/fs/rename', { path, name }),
   move: (path, tab) => call('POST', '/api/fs/move', { path, tab }),
+  order: (parent, order) => call('POST', '/api/fs/order', { parent, order }),
   remove: (path) => call('POST', '/api/fs/delete', { path }),
 
   rows: () => call('GET', '/api/rows'),
