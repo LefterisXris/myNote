@@ -1,9 +1,9 @@
 @echo off
-rem MyNotes: ξεκινά τον τοπικό server και ανοίγει το παράθυρο της εφαρμογής.
+rem MyNotes launcher: starts the local server and opens the app window.
 cd /d "%~dp0"
 where node >nul 2>nul
 if errorlevel 1 (
-  echo Δεν βρέθηκε το Node.js. Εγκατάστησέ το και ξαναδοκίμασε.
+  echo Node.js was not found. Install Node 23.5 or newer and try again.
   pause
   exit /b 1
 )
