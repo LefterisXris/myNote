@@ -269,7 +269,7 @@ export function createStore(root) {
 
   // ---- export / import όλων των δεδομένων
 
-  const ENTRIES = ['notebooks', 'notes', 'people', 'assets', 'timelog.jsonl', 'state.json'];
+  const ENTRIES = ['notebooks', 'notes', 'people', 'assets', 'timelog.jsonl', 'state.json', 'reminders.json'];
   const TEXT_EXT = new Set(['.md', '.json', '.jsonl', '.txt', '.svg']);
 
   function exportData() {

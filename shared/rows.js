@@ -144,6 +144,16 @@ export function plainText(text) {
     .trim();
 }
 
+/** Κείμενο γραμμής χωρίς #labels και ⏰ημερομηνία, για λίστες όπου αυτά φαίνονται αλλού. */
+export function displayText(text) {
+  const clean = text
+    .replace(/⏰\s?\d{4}-\d{2}-\d{2}/gu, '')
+    .replace(/(^|\s)#[\p{L}][\p{L}\p{N}_-]*/gu, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return clean || text;
+}
+
 export function formatMinutes(min) {
   const m = Math.round(min);
   if (m < 60) return `${m}λ`;

@@ -3,14 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseRow, formatRow, indentWidth, genId, DAY_HEADING_RE } from '../shared/rows.js';
 import { readText, writeAtomic } from './store.js';
+import { localDate } from '../shared/dates.js';
 
 const WEEKDAYS = ['Κυριακή', 'Δευτέρα', 'Τρίτη', 'Τετάρτη', 'Πέμπτη', 'Παρασκευή', 'Σάββατο'];
 const OPEN = new Set(['backlog', 'todo', 'doing', 'waiting']);
 
-export function localDate(d = new Date()) {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
+export { localDate };
 
 export function dayHeading(date) {
   const [y, m, d] = date.split('-').map(Number);

@@ -135,3 +135,26 @@ Dashboard, calendar, recurring reminders, templates, skills, χειροκίνη�
 - Τα shortcuts δεν ελέγχθηκαν σε Chrome app mode, μόνο σε Edge. Το `Ctrl+K` και το `Ctrl+3` ελέγχθηκαν μόνο με συνθετικά πλήκτρα.
 - Δεν υπάρχει αυτόματος έλεγχος ότι το `dist/` αντιστοιχεί στον τρέχοντα κώδικα: μετά από αλλαγή στο `web/` χρειάζεται `npm run build` πριν το commit.
 - Δεν υπάρχουν tests για το UI.
+
+---
+
+# Φάση 2
+
+Υλοποιήθηκε στο branch `feature/phase-2` (2026-12-29).
+
+- [x] Κοινός κώδικας: ημερομηνίες, υπενθυμίσεις, αναφορές χρόνου (`shared/dates.js`, `shared/reminders.js`, `shared/report.js`)
+- [x] Recurring reminders: αποθήκευση σε `reminders.json`, όψη, ένδειξη στο μενού, μεταφορά στο journal
+- [x] Dashboard: χρόνος ανά ημέρα, τύπο, label, task, follow-ups, waiting, υπενθυμίσεις
+- [x] Calendar: μηνιαία προβολή με tasks, follow-ups, υπενθυμίσεις, χρόνο ανά ημέρα
+- [x] Templates: notebook `Templates`, εισαγωγή από τη γραμμή εργαλείων και σε κενή σελίδα
+- [x] Μετακίνηση σελίδας σε άλλο tab (εκκρεμότητα της φάσης 1)
+- [x] Εργαλείο γραμμής εντολών `tools/mynotes.js` για τα skills
+- [x] Skills: `morning-coffee`, `wrap-up-day`, `wrap-up-week`, `wrap-up-month`
+- [x] Οδηγίες: `docs/data-format.md`, `CLAUDE.md`, README
+
+## Αποφάσεις
+
+- Τα πρότυπα είναι κανονικές σελίδες ενός notebook, ώστε να αλλάζουν με τον ίδιο editor και να μπαίνουν στο backup χωρίς ειδικό χειρισμό.
+- Το dashboard και το CLI χρησιμοποιούν τον ίδιο κώδικα αναφορών, άρα τα skills βλέπουν τους ίδιους αριθμούς με το UI.
+- Δεν καταγράφεται ημερομηνία ολοκλήρωσης. Ένα task θεωρείται ότι έκλεισε την ημέρα του journal στην οποία βρίσκεται, επειδή τα ανοιχτά μεταφέρονται κάθε πρωί.
+- Τα γραφήματα είναι δικά μας (HTML και CSS), χωρίς βιβλιοθήκη.

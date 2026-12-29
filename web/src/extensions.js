@@ -636,6 +636,15 @@ export function posForLine(doc, target) {
   return found;
 }
 
+/** Η θέση της επικεφαλίδας που αρχίζει με το κείμενο, ή null. */
+export function posForHeading(doc, prefix) {
+  let found = null;
+  doc.forEach((node, pos) => {
+    if (found === null && node.type.name === 'heading' && node.textContent.startsWith(prefix)) found = pos;
+  });
+  return found;
+}
+
 /** Η θέση της γραμμής με το συγκεκριμένο id, ή null. */
 export function posForRow(doc, id) {
   let found = null;

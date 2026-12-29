@@ -97,6 +97,18 @@ export function Palette({ onClose }) {
   );
 }
 
+export function Modal({ title, onClose, children }) {
+  useEscape(onClose);
+  return (
+    <div className="overlay" onMouseDown={onClose}>
+      <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+        <h3>{title}</h3>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export function CaptureDialog({ onClose }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
