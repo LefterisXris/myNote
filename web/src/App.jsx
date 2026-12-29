@@ -2,9 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DocEditor from './DocEditor.jsx';
 import TasksView from './TasksView.jsx';
 import PeopleView from './PeopleView.jsx';
-import { Palette, CaptureDialog, NoteWindow } from './Overlays.jsx';
+import DashboardView from './DashboardView.jsx';
+import CalendarView from './CalendarView.jsx';
+import RemindersView from './RemindersView.jsx';
+import { reminderState } from '../../shared/reminders.js';
+import { Palette, CaptureDialog, NoteWindow, Modal } from './Overlays.jsx';
 import { api } from './api.js';
-import { useStore, refresh, connect, ui, flushAll, stopTimer, useSaveSummary, hasUnsaved } from './store.js';
+import { useStore, refresh, connect, ui, flushAll, stopTimer, useSaveSummary, hasUnsaved, today } from './store.js';
 
 const load = (key, fallback) => {
   try {
@@ -39,6 +43,9 @@ function pageSource(path) {
 export default function App() {
   const tree = useStore((s) => s.tree);
   const time = useStore((s) => s.time);
+  const reminders = useStore((s) => s.reminders);
+  const dueCount = reminders.filter((r) => reminderState(r, today()).state !== 'upcoming').length;
+  const [moving, setMoving] = useState(null);
   const [ready, setReady] = useState(false);
   const [view, setView] = useState(() => load('nav.view', 'page'));
   const [sel, setSel] = useState(() => load('nav.sel', { nb: null, tab: null, path: null }));
@@ -84,7 +91,7 @@ export default function App() {
     const [nb, tab] = path.split('/');
     setSel({ nb, tab, path });
     setView('page');
-    setJump(target.line != null || target.rowId ? { ...target, nonce: ++nonce.current } : null);
+    setJump(target.line != null || target.rowId || target.heading ? { ...target, nonce: ++nonce.current } : null);
   }, []);
 
   const openNote = useCallback((id, title) => {
@@ -101,7 +108,15 @@ export default function App() {
     setView('people');
   }, []);
 
-  Object.assign(ui, { openPage, openNote, openPerson, toast });
+  Object.assign(ui, { openPage, openNote, openPerson, toast, openView: setView });
+
+  // μία ειδοποίηση στην εκκίνηση, αν υπάρχουν υπενθυμίσεις που εκκρεμούν
+  const announced = useRef(false);
+  useEffect(() => {
+    if (!ready || announced.current) return;
+    announced.current = true;
+    if (dueCount) toast(dueCount === 1 ? 'Εκκρεμεί 1 υπενθύμιση' : `Εκκρεμούν ${dueCount} υπενθυμίσεις`);
+  }, [ready, dueCount, toast]);
 
   useEffect(() => {
     refresh()
@@ -222,8 +237,19 @@ export default function App() {
     }
   };
 
-  const ItemActions = ({ path, name, label }) => (
+  const allTabs = tree.filter((n) => n.name !== 'Journal').flatMap((n) => n.tabs.map((t) => `${n.name}/${t.name}`));
+  const movePage = async (target) => {
+    const from = moving;
+    setMoving(null);
+    const result = await act(() => api.move(from.path, target));
+    if (!result) return;
+    const [nb, tabName] = result.path.split('/');
+    setSel({ nb, tab: tabName, path: result.path });
+  };
+
+  const ItemActions = ({ path, name, label, onMove }) => (
     <span className="item-actions">
+      {onMove && <button type="button" title="Μετακίνηση σε άλλο tab" onClick={(e) => { e.stopPropagation(); onMove(); }}>⇄</button>}
       <button type="button" title="Μετονομασία" onClick={(e) => { e.stopPropagation(); rename(path, name); }}>✎</button>
       <button type="button" title="Διαγραφή" onClick={(e) => { e.stopPropagation(); remove(path, label); }}>✕</button>
     </span>
@@ -257,6 +283,16 @@ export default function App() {
             </button>
             <button type="button" className={view === 'tasks' ? 'active' : ''} onClick={() => setView('tasks')} title="Tasks">
               <span>☑</span> <span className="label">Tasks</span>
+            </button>
+            <button type="button" className={view === 'dashboard' ? 'active' : ''} onClick={() => setView('dashboard')} title="Dashboard">
+              <span>📊</span> <span className="label">Dashboard</span>
+            </button>
+            <button type="button" className={view === 'calendar' ? 'active' : ''} onClick={() => setView('calendar')} title="Ημερολόγιο">
+              <span>🗓</span> <span className="label">Ημερολόγιο</span>
+            </button>
+            <button type="button" className={view === 'reminders' ? 'active' : ''} onClick={() => setView('reminders')} title="Υπενθυμίσεις">
+              <span>🔁</span> <span className="label">Υπενθυμίσεις</span>
+              {dueCount > 0 && <span className="badge-count">{dueCount}</span>}
             </button>
             <button type="button" className={view === 'people' ? 'active' : ''} onClick={() => setView('people')} title="Επαφές">
               <span>👤</span> <span className="label">Επαφές</span>
@@ -353,7 +389,7 @@ export default function App() {
                 {page ? (
                   <>
                     <h1 className="page-title">{page.name}</h1>
-                    <DocEditor key={page.path} source={source} jump={jump} />
+                    <DocEditor key={page.path} source={source} jump={jump} title={page.name} allowTemplates={notebook.name !== 'Templates'} />
                   </>
                 ) : (
                   <div className="empty">
@@ -385,7 +421,7 @@ export default function App() {
                         }}
                       >
                         <span className="page-name">{p.name}</span>
-                        <ItemActions path={p.path} name={p.name} label={`σελίδα "${p.name}"`} />
+                        <ItemActions path={p.path} name={p.name} label={`σελίδα "${p.name}"`} onMove={() => setMoving(p)} />
                       </div>
                     ))}
                     {tab && (
@@ -401,6 +437,9 @@ export default function App() {
         )}
         {view === 'tasks' && <TasksView />}
         {view === 'people' && <PeopleView selected={person} onSelect={setPerson} />}
+        {view === 'dashboard' && <DashboardView />}
+        {view === 'calendar' && <CalendarView />}
+        {view === 'reminders' && <RemindersView />}
       </main>
 
       {notes.map((n) => (
@@ -411,6 +450,19 @@ export default function App() {
           onClose={() => setNotes((list) => list.filter((x) => x.id !== n.id))}
         />
       ))}
+      {moving && (
+        <Modal title={`Μετακίνηση της σελίδας "${moving.name}"`} onClose={() => setMoving(null)}>
+          <div className="modal-list">
+            {allTabs
+              .filter((t) => !moving.path.startsWith(`${t}/`))
+              .map((t) => (
+                <button type="button" key={t} onClick={() => movePage(t)}>
+                  {t.replace('/', ' › ')}
+                </button>
+              ))}
+          </div>
+        </Modal>
+      )}
       {palette && <Palette onClose={() => setPalette(false)} />}
       {capture && <CaptureDialog onClose={() => setCapture(false)} />}
       <div className="toasts">

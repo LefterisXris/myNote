@@ -8,6 +8,7 @@ let state = {
   time: { active: null, totals: {} },
   noteIds: new Set(),
   people: [],
+  reminders: [],
   tick: 0, // αυξάνεται όταν αλλάζουν αρχεία, ώστε οι όψεις να ξαναφορτώσουν
 };
 const listeners = new Set();
@@ -28,6 +29,7 @@ export const ui = {
   openNote: () => {},
   openPerson: () => {},
   openPage: () => {},
+  openView: () => {},
   toast: (message) => console.log(message),
 };
 
@@ -53,6 +55,7 @@ const loaders = {
   time: async () => ({ time: await api.time() }),
   notes: async () => ({ noteIds: new Set(await api.noteIds()) }),
   people: async () => ({ people: await api.people() }),
+  reminders: async () => ({ reminders: await api.reminders() }),
 };
 
 export async function refresh(...what) {
@@ -72,6 +75,7 @@ export function connect() {
     if (scopes.has('timelog.jsonl') || scopes.has('state.json')) what.push('time');
     if (scopes.has('notes')) what.push('notes');
     if (scopes.has('people')) what.push('people');
+    if (scopes.has('reminders.json')) what.push('reminders');
     if (what.length) refresh(...what).then(() => setState({ tick: state.tick + 1 }));
     for (const l of fileListeners) l(event);
   };

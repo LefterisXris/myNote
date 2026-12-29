@@ -27,6 +27,13 @@ export const api = {
   remove: (path) => call('POST', '/api/fs/delete', { path }),
 
   rows: () => call('GET', '/api/rows'),
+  timelog: () => call('GET', '/api/timelog'),
+
+  reminders: () => call('GET', '/api/reminders'),
+  createReminder: (data) => call('POST', '/api/reminders', data),
+  updateReminder: (data) => call('PUT', '/api/reminders', data),
+  removeReminder: (id) => call('POST', '/api/reminders/delete', { id }),
+  doneReminder: (id, toJournal) => call('POST', '/api/reminders/done', { id, toJournal }),
   updateRow: (id, status) => call('POST', '/api/rows/update', { id, status }),
   search: (query) => call('GET', `/api/search?${q({ q: query })}`),
 

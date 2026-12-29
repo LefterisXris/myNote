@@ -12,13 +12,33 @@ import {
   setFollowUp,
   posForLine,
   posForRow,
+  posForHeading,
   rowKey,
 } from './extensions.js';
-import { subscribe, fileListeners, flushers, toggleTimer, ui, setSaveState } from './store.js';
+import { subscribe, fileListeners, flushers, toggleTimer, ui, setSaveState, useStore, today } from './store.js';
+import { api } from './api.js';
+import { isoWeek, toDate } from '../../shared/dates.js';
 
 const COLORS = ['#d0342c', '#d9730d', '#1f8a4c', '#1d6fd6', '#8e44ad', '#7a7f87'];
 
-function Toolbar({ editor, compact }) {
+const WEEKDAYS = ['Κυριακή', 'Δευτέρα', 'Τρίτη', 'Τετάρτη', 'Πέμπτη', 'Παρασκευή', 'Σάββατο'];
+
+/** Φέρνει ένα πρότυπο, συμπληρώνει τα {{πεδία}} και το βάζει στη θέση του δρομέα. */
+async function insertTemplate(editor, path, title) {
+  try {
+    const { content } = await api.page(path);
+    const date = today();
+    const values = { date, weekday: WEEKDAYS[toDate(date).getDay()], week: isoWeek(date), title: title || '' };
+    const text = content
+      .replace(/\{\{(\w+)\}\}/g, (all, key) => values[key] ?? all)
+      .replace(/[ \t]\^[a-z0-9]{4,12}$/gm, '');
+    editor.chain().focus().insertContent(mdToDoc(text).content).run();
+  } catch (err) {
+    ui.toast(err.message);
+  }
+}
+
+function Toolbar({ editor, compact, templates, title }) {
   const dateRef = useRef(null);
   if (!editor) return null;
   const row = currentRow(editor);
@@ -136,6 +156,19 @@ function Toolbar({ editor, compact }) {
         const r = ensureRowId(editor);
         if (r) ui.openNote(r.id, r.text);
       })}
+      {templates.length > 0 && (
+        <select
+          className="tb-select"
+          title="Εισαγωγή προτύπου στη θέση του δρομέα"
+          value=""
+          onChange={(e) => e.target.value && insertTemplate(editor, e.target.value, title)}
+        >
+          <option value="">Πρότυπο…</option>
+          {templates.map((t) => (
+            <option key={t.path} value={t.path}>{t.name}</option>
+          ))}
+        </select>
+      )}
         </>
       )}
     </div>
@@ -147,7 +180,9 @@ function Toolbar({ editor, compact }) {
  * source: { key, load(): {content, version}, save(content, baseVersion, options): {version} }
  * jump: { line?, rowId?, nonce } για μετάβαση σε γραμμή.
  */
-export default function DocEditor({ source, jump, compact = false }) {
+export default function DocEditor({ source, jump, compact = false, title = '', allowTemplates = false }) {
+  const tree = useStore((s) => s.tree);
+  const templates = allowTemplates ? (tree.find((n) => n.name === 'Templates')?.tabs || []).flatMap((t) => t.pages) : [];
   const [status, setStatusLocal] = useState('loading');
   const setStatus = (next) => {
     setStatusLocal(next);
@@ -291,7 +326,7 @@ export default function DocEditor({ source, jump, compact = false }) {
   // μετάβαση σε γραμμή
   useEffect(() => {
     if (!editor || status === 'loading' || !jump) return;
-    const pos = jump.rowId ? posForRow(editor.state.doc, jump.rowId) : null;
+    const pos = jump.rowId ? posForRow(editor.state.doc, jump.rowId) : jump.heading ? posForHeading(editor.state.doc, jump.heading) : null;
     const target = pos ?? (jump.line != null ? posForLine(editor.state.doc, jump.line) : null);
     if (target == null) return;
     editor.commands.setTextSelection(target + 1);
@@ -308,7 +343,7 @@ export default function DocEditor({ source, jump, compact = false }) {
   return (
     <div className={`editor ${compact ? 'compact' : ''}`}>
       <div className="editor-head">
-        <Toolbar editor={editor} compact={compact} />
+        <Toolbar editor={editor} compact={compact} templates={templates} title={title} />
       </div>
       {conflict && (
         <div className="conflict">
@@ -327,6 +362,16 @@ export default function DocEditor({ source, jump, compact = false }) {
         </div>
       )}
       <div className="editor-body" onMouseDown={(e) => e.target === e.currentTarget && editor?.commands.focus('end')}>
+        {editor && status !== 'loading' && editor.isEmpty && templates.length > 0 && (
+          <div className="template-chips">
+            Ξεκίνα από πρότυπο:
+            {templates.map((t) => (
+              <button type="button" key={t.path} onMouseDown={(e) => { e.preventDefault(); insertTemplate(editor, t.path, title); }}>
+                {t.name}
+              </button>
+            ))}
+          </div>
+        )}
         <EditorContent editor={editor} />
       </div>
     </div>
