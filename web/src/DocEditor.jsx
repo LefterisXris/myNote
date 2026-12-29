@@ -20,6 +20,7 @@ import {
 } from './extensions.js';
 import { subscribe, fileListeners, flushers, toggleTimer, ui, setSaveState, useStore, today } from './store.js';
 import { api } from './api.js';
+import { NoteIcon } from './icons.jsx';
 import { isoWeek, toDate } from '../../shared/dates.js';
 
 const COLORS = ['#d0342c', '#d9730d', '#1f8a4c', '#1d6fd6', '#8e44ad', '#7a7f87'];
@@ -160,7 +161,7 @@ function Toolbar({ editor, compact, templates, title }) {
         const r = ensureRowId(editor);
         if (r) toggleTimer(r.id, r.text);
       })}
-      {btn('☰', 'Σημειώσεις γραμμής', false, () => {
+      {btn(<NoteIcon />, 'Σημειώσεις γραμμής', false, () => {
         const r = ensureRowId(editor);
         if (r) ui.openNote(r.id, r.text);
       })}

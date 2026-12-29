@@ -28,6 +28,7 @@ import {
   plainText,
 } from '../../shared/rows.js';
 import { api } from './api.js';
+import { NOTE_ICON_HTML } from './icons.jsx';
 import { getState, refresh, toggleTimer, setTime, ui, today, fold } from './store.js';
 
 const CLEAR = { status: null, priority: false, kind: null };
@@ -553,7 +554,7 @@ function tools(id, total, active, hasNote) {
       active ? 'Διακοπή χρονομέτρου' : 'Έναρξη χρονομέτρου',
       () => toggleTimer(id, text()),
     );
-    if (!hasNote) button('rt-note', '☰', 'Προσθήκη σημειώσεων στη γραμμή', () => ui.openNote(id, text()));
+    if (!hasNote) button('rt-note', '', 'Προσθήκη σημειώσεων στη γραμμή', () => ui.openNote(id, text())).innerHTML = NOTE_ICON_HTML;
     return el;
   };
 }
@@ -564,7 +565,7 @@ function noteChip(id) {
     const el = document.createElement('span');
     el.className = 'note-chip';
     el.contentEditable = 'false';
-    el.textContent = '☰';
+    el.innerHTML = NOTE_ICON_HTML;
     el.title = 'Η γραμμή έχει σημειώσεις';
     let loaded = false;
     el.addEventListener('mouseenter', async () => {

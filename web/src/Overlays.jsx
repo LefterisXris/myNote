@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import DocEditor from './DocEditor.jsx';
 import { api } from './api.js';
+import { NoteIcon } from './icons.jsx';
 import { ui, refresh } from './store.js';
 
 function useEscape(onClose) {
@@ -214,7 +215,7 @@ export function NoteWindow({ note, onClose, onFocus }) {
   return (
     <div className="note-window" style={{ left: pos.x, top: pos.y, zIndex: 50 + note.z }} onMouseDownCapture={onFocus}>
       <div className="note-head" onMouseDown={drag}>
-        <span className="note-title">☰ {note.title || 'Σημειώσεις'}</span>
+        <span className="note-title"><NoteIcon /> {note.title || 'Σημειώσεις'}</span>
         <button type="button" title="Κλείσιμο" onClick={onClose}>✕</button>
       </div>
       <DocEditor source={source} compact />

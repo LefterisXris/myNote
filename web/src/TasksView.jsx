@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api.js';
+import { NoteIcon } from './icons.jsx';
 import { useStore, ui, today, fold, toggleTimer, setTime } from './store.js';
 import { STATUSES, STATUS_LABELS, KIND_EMOJI, formatMinutes, durationInput } from '../../shared/rows.js';
 
@@ -38,7 +39,7 @@ function Chips({ row }) {
     <>
       {hasNote && (
         <button type="button" className="note-chip" title="Η γραμμή έχει σημειώσεις" onClick={(e) => { e.stopPropagation(); ui.openNote(row.id, row.text); }}>
-          ☰
+          <NoteIcon />
         </button>
       )}
       {row.due && <span className={`tok tok-deadline ${row.due < t && row.status !== 'done' ? 'overdue' : ''}`} title="Προθεσμία">🎯{row.due}</span>}
