@@ -27,7 +27,7 @@ Run:
 - `node tools/mynotes.js time-report --range month` (use `--range last-month` when the month has already ended, for example in the first days of the next one). Note `from` and `to`; the month is the first seven characters of `from`.
 - `node tools/mynotes.js people`
 - `node tools/mynotes.js reminders`
-- `node tools/mynotes.js tasks --notebook Backlog`
+- `node tools/mynotes.js tasks --notebook Backlog` (an empty result means there is no backlog to review: skip that step)
 
 ### 2. Time
 

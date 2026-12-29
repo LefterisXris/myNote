@@ -39,12 +39,12 @@ If `todayExists` is true and `carryOver` is empty, continue with what is already
 Present a compact overview in this order, skipping empty groups:
 1. `meetingsToday`: meetings and calls already written for today.
 2. `dueOverdue` and `dueSoon`: tasks whose deadline (`🎯`) has passed or is within 7 days. Deadlines are commitments; follow-ups are reminders to look again.
-2. `overdue`: follow-ups whose date has passed. For each, ask: do it today, move the date, or drop it.
-3. `upcoming`: follow-ups in the next 7 days. Mention only the ones due today or tomorrow unless the list is short.
-4. `waiting`: delegated or blocked items. Point out the ones that need a nudge: no follow-up date, or a follow-up date that is overdue.
-5. `reminders`: recurring reminders that are due or overdue (`state`, `due`).
-6. `todayRows`: everything else in today's section, with `priority` rows first.
-7. `yesterday`: one line on where the time went (`total` minutes and the top tasks), only if there is data.
+3. `overdue`: follow-ups whose date has passed. For each, ask: do it today, move the date, or drop it.
+4. `upcoming`: follow-ups in the next 7 days. Mention only the ones due today or tomorrow unless the list is short.
+5. `waiting`: delegated or blocked items. Point out the ones that need a nudge: no follow-up date, or a follow-up date that is overdue.
+6. `reminders`: recurring reminders that are due or overdue (`state`, `due`).
+7. `todayRows`: everything else in today's section, with `priority` rows first.
+8. `yesterday`: one line on where the time went (`total` minutes and the top tasks), only if there is data.
 
 If rows contain Jira keys (the `jira` field) and a Jira MCP server is available in this session, offer once to check their current status. If there is no Jira MCP, say nothing about it.
 
@@ -77,6 +77,7 @@ Use only these commands, one change each:
 |---|---|
 | New task, meeting, email | `node tools/mynotes.js capture "<text>"` (prints the new `id`) |
 | Mark or unmark priority | `node tools/mynotes.js set-priority <id> on` or `off` |
+| Mention a person | `node tools/mynotes.js add-person <id> <handle>` |
 | Follow-up date | `node tools/mynotes.js set-followup <id> YYYY-MM-DD` or `none` |
 | Deadline | `node tools/mynotes.js set-due <id> YYYY-MM-DD` or `none` |
 | Status (for example delegated, so waiting) | `node tools/mynotes.js set-status <id> waiting` |
@@ -87,7 +88,8 @@ Notes:
 - Run `capture` first, so the new rows have ids before you reorder.
 - `reorder` moves the listed rows to the top of today's section in the given order and leaves the others below in their current order. Pass every row you want placed, top 3 first.
 - `capture` always creates an open `[ ]` row at the end of today's section. For another status run `set-status` with the id it printed.
-- To delegate a row that does not mention the person yet: capture a new row such as `Ανάθεση: <text> @handle`, set it to `waiting` with a follow-up date, and ask whether to mark the old row done. Do not edit task text by hand.
+- To delegate a row: `node tools/mynotes.js add-person <id> <handle>` to mention the person, `set-status <id> waiting`, and a follow-up date. To change the wording of a row use `set-text <id> "<text>"`; do not edit task lines by hand.
+- Something for a later day ("call HR tomorrow at 11") is captured today with the time in the text and `⏰<that date>`. It then does not count as one of today's meetings.
 - Do not mark a reminder done unless the user says it was done.
 
 ### 7. Confirm

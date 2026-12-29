@@ -78,12 +78,22 @@ function sectionInsertAt(lines, start) {
   return at;
 }
 
-/** Παίρνει τα ανοιχτά tasks της πιο πρόσφατης προηγούμενης ημέρας: πρώτα στον ίδιο μήνα, μετά σε παλαιότερους. */
+/** Αφαιρεί τα ανοιχτά tasks από όλες τις ημέρες πριν από την ημερομηνία. Επιστρέφει πρώτα της πιο πρόσφατης ημέρας. */
+function takeFromEarlierDays(lines, date) {
+  const earlier = dayHeadings(lines).filter((h) => h.date < date);
+  const taken = new Map();
+  // από κάτω προς τα πάνω, ώστε οι αφαιρέσεις να μη μετακινούν τις γραμμές που απομένουν
+  for (const h of [...earlier].sort((x, y) => y.line - x.line)) taken.set(h.date, takeOpenTasks(lines, h.line));
+  return [...taken.keys()].sort().reverse().flatMap((d) => taken.get(d));
+}
+
+/**
+ * Παίρνει τα ανοιχτά tasks όλων των προηγούμενων ημερών του μήνα. Έτσι δεν μένει τίποτα πίσω όταν
+ * υπάρχουν ημέρες φτιαγμένες από πριν ή ημέρες που παραλείφθηκαν. Σε νέο μήνα τα παίρνει από τον
+ * πιο πρόσφατο προηγούμενο μήνα που έχει ημέρες.
+ */
 function takeFromPreviousDay(store, lines, date, write) {
-  const previous = dayHeadings(lines)
-    .filter((h) => h.date < date)
-    .sort((x, y) => y.date.localeCompare(x.date))[0];
-  if (previous) return takeOpenTasks(lines, previous.line);
+  if (dayHeadings(lines).some((h) => h.date < date)) return takeFromEarlierDays(lines, date);
 
   const journalDir = path.join(store.dirs.notebooks, 'Journal');
   const older = [];
@@ -97,11 +107,8 @@ function takeFromPreviousDay(store, lines, date, write) {
   older.sort((x, y) => path.basename(y).localeCompare(path.basename(x)));
   for (const olderFile of older) {
     const olderLines = readLines(olderFile);
-    const last = dayHeadings(olderLines)
-      .filter((h) => h.date < date)
-      .sort((x, y) => y.date.localeCompare(x.date))[0];
-    if (!last) continue;
-    const moved = takeOpenTasks(olderLines, last.line);
+    if (!dayHeadings(olderLines).some((h) => h.date < date)) continue;
+    const moved = takeFromEarlierDays(olderLines, date);
     if (moved.length && write) writeAtomic(olderFile, olderLines.join('\n') + '\n');
     return moved;
   }
@@ -145,6 +152,29 @@ export function ensureDay(store, date = localDate()) {
   }
   writeAtomic(file, lines.join('\n') + '\n');
   return { path: rel, created: !exists, moved: topLevel(moved) };
+}
+
+/** Δημιουργεί κενή ενότητα για μια ημέρα (π.χ. μελλοντική), χωρίς να μετακινήσει tasks. */
+export function addDay(store, date) {
+  const rel = journalPath(date);
+  const file = store.pageFile(rel);
+  const lines = readLines(file) ?? [];
+  const headings = dayHeadings(lines);
+  if (headings.some((h) => h.date === date)) return { path: rel, created: false };
+  const older = headings.find((h) => h.date < date);
+  if (older) lines.splice(older.line, 0, dayHeading(date), '');
+  else if (headings.length) {
+    while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
+    lines.push('', dayHeading(date), '');
+  } else lines.unshift(dayHeading(date), '', ...lines.splice(0));
+  writeAtomic(file, lines.join('\n') + '\n');
+  return { path: rel, created: true };
+}
+
+/** Η γραμμή όπου μπαίνει νέο περιεχόμενο στο τέλος της ενότητας μιας ημέρας, ή -1 αν δεν υπάρχει. */
+export function dayInsertLine(lines, date) {
+  const head = dayHeadings(lines).find((h) => h.date === date);
+  return head ? sectionInsertAt(lines, head.line) : -1;
 }
 
 /** Προσθέτει ένα νέο task στο τέλος της σημερινής ενότητας. */

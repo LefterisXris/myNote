@@ -8,7 +8,7 @@ import { createStore, readText, writeAtomic } from '../server/store.js';
 import { createIndex, fold } from '../server/indexer.js';
 import { createTimelog } from '../server/timelog.js';
 import { createReminders } from '../server/reminders.js';
-import { ensureDay, capture, journalPath } from '../server/journal.js';
+import { ensureDay, capture, addDay, dayInsertLine, journalPath } from '../server/journal.js';
 import { parseRow, indentWidth, parseDuration, STATUSES, DAY_HEADING_RE, FOLLOWUP_RE, DUE_RE, MENTION_RE } from '../shared/rows.js';
 import { localDate, toDate, addDays, rangeFor, isoWeek, RANGES } from '../shared/dates.js';
 import { reminderState, UNITS } from '../shared/reminders.js';
@@ -20,6 +20,7 @@ const HELP = `MyNotes CLI. Output is JSON on stdout; errors go to stderr with ex
 Usage: node tools/mynotes.js <command> [args] [options]
 
 Read:
+  context                             what the user wrote about himself, his goals and his project (notebook Me)
   info                                data folder, today, notebooks with their tabs and pages
   agenda                              everything needed to plan the day
   day-report                          the day's rows, time per task, untimed and unlabeled rows
@@ -31,13 +32,13 @@ Read:
   note <rowId>                        the long note attached to a row
   tables                              table pages (for example the links list) with their columns
   table <table> [--filter "<words>"]  the rows of a table; <table> is its path or its unique name
-  search "<query>"                    pages, contacts and lines matching all words
+  search "<query>"                    pages, lines, contacts, table rows and row notes matching all words
   labels                              every #label in use
   help
 
 Write:
-  new-day                             create today's journal section, move open tasks into it
-  context                             what the user wrote about himself, his goals and his project (notebook Me)
+  new-day                             make sure today's journal section exists, move open tasks of earlier days into it
+  add-day <YYYY-MM-DD>                create an empty section for a day (for planning ahead); moves nothing
   capture "<text>"                    add a task at the end of today's section
   add-note "<text>"                   add a plain line (no checkbox) at the end of the day's section
   reorder <rowId> [<rowId> ...]       move these rows, in this order, to the top of the day's section
@@ -46,6 +47,8 @@ Write:
   set-followup <rowId> <YYYY-MM-DD|none>   when to look at the row again (⏰)
   set-due <rowId> <YYYY-MM-DD|none>    deadline (🎯), separate from the follow-up date (⏰)
   add-label <rowId> <label>
+  add-person <rowId> <handle>         mention a contact on the row (@handle)
+  set-text <rowId> "<text>"           replace the wording of a row; status, type, priority and id stay
   log-time <rowId> <duration>         add time; duration: 45, 1h30m, 1.5h, 1:30
   set-time <rowId> <duration>         set the row's total time (0 clears it)
   note-add <rowId> "<text>"           append a line to the row's note
@@ -56,7 +59,7 @@ Write:
   person-set <handle> [--name ..] [--role ..] [--team ..] [--company ..] [--email ..] [--phone ..] [--areas ..]
                                       create a contact or change the given fields
   table-add <table> <cell> [<cell> ...]      append a row; cells in column order
-  table-set <table> <row> <column> <value>   change one cell; row is the index from "table", column a name or number
+  table-set <table> <row> <column> <value>   change one cell; row is the 0-based index from "table", column a name or a number from 1
   table-remove <table> <row>
 
 Options:
@@ -173,6 +176,20 @@ function previousDay(ctx, date) {
   return null;
 }
 
+/** The open tasks new-day would move: every earlier day of this month, or of the latest earlier month in a new month. */
+function carryOverRows(ctx, date) {
+  const heads = (rel) => dayHeadings(ctx.index.pages.get(rel)?.lines ?? []);
+  const openBefore = (rel) => (ctx.index.pages.get(rel)?.rows ?? []).filter((r) => isTask(r) && OPEN.has(r.status) && r.day && r.day < date);
+  const rel = journalPath(date);
+  if (heads(rel).some((h) => h.date < date)) return openBefore(rel);
+  const older = [...ctx.index.pages.keys()]
+    .map((p) => ({ path: p, month: JOURNAL_PAGE_RE.exec(p)?.[1] }))
+    .filter((p) => p.month && p.month < date.slice(0, 7))
+    .sort((a, b) => b.month.localeCompare(a.month));
+  for (const p of older) if (heads(p.path).some((h) => h.date < date)) return openBefore(p.path);
+  return [];
+}
+
 const allRows = (ctx) => [...ctx.index.rows(), ...ctx.index.untracked()];
 
 function timeFor(ctx, from, to) {
@@ -275,7 +292,7 @@ const commands = {
       journalPath: rel,
       todayExists: todayRows !== null,
       todayRows: todayRows ?? [],
-      carryOver: prev ? dayRows(ctx, prev.path, prev.date).filter((r) => OPEN.has(r.status)) : [],
+      carryOver: carryOverRows(ctx, today),
       overdue: stats.overdue,
       upcoming: stats.upcoming,
       waiting: stats.waiting,
@@ -340,12 +357,12 @@ const commands = {
     return { id: row.id, date: ctx.today, minutes, text: row.text, totalMinutes: ctx.timelog.state().totals[row.id] };
   },
 
-  'set-time'(ctx, [id, duration]) {
+  'set-time'(ctx, [id, duration], opts) {
     const row = knownRow(ctx, id);
     const minutes = parseDuration(duration ?? '');
     if (minutes === null) fail(`Invalid duration "${duration ?? ''}". Examples: 45, 1h30m, 1.5h, 1:30, 0.`);
     // like the app: an increase counts on the row's journal day, a decrease comes off the latest days
-    ctx.timelog.setTotal(row.id, minutes, row.day || ctx.today, row.text);
+    ctx.timelog.setTotal(row.id, minutes, opts.date ? ctx.today : row.day || ctx.today, row.text);
     return { id: row.id, text: row.text, totalMinutes: ctx.timelog.state().totals[row.id] || 0 };
   },
 
@@ -391,6 +408,27 @@ const commands = {
     return ctx.index.updateRowById(row.id, { text });
   },
 
+  'add-person'(ctx, [id, value]) {
+    const row = knownRow(ctx, id);
+    const handle = String(value ?? '').replace(/^@/, '').toLowerCase();
+    if (!handle) fail('Usage: add-person <rowId> <handle>');
+    if (!ctx.store.people().some((p) => p.handle === handle)) fail(`No contact with the handle "${handle}". Create it first with person-set.`);
+    if (row.people.includes(handle)) return row;
+    return ctx.index.updateRowById(row.id, { text: `${rawText(ctx, row).trimEnd()} @${handle}` });
+  },
+
+  'set-text'(ctx, [id, text]) {
+    const row = knownRow(ctx, id);
+    const clean = String(text ?? '').replace(/\s*\r?\n\s*/g, ' ').trim();
+    if (!clean) fail('Usage: set-text <rowId> "<text>"');
+    if (parseRow(clean).status || parseRow(clean).id) fail('Give only the wording. Status and id are kept as they are; change the status with set-status.');
+    return ctx.index.updateRowById(row.id, { text: clean });
+  },
+
+  'add-day'(ctx, [date]) {
+    return addDay(ctx.store, checkDate(date ?? '', 'The day'));
+  },
+
   'add-label'(ctx, [id, value]) {
     const row = knownRow(ctx, id);
     const label = String(value ?? '').replace(/^#/, '');
@@ -421,8 +459,7 @@ const commands = {
     const lines = content.split(/\r?\n/);
     const section = daySection(lines, ctx.today);
     if (!section) fail(`The journal has no section for ${ctx.today}. Run new-day first.`);
-    let at = section.end;
-    while (at > section.start + 1 && lines[at - 1].trim() === '') at--;
+    const at = dayInsertLine(lines, ctx.today);
     lines.splice(at, 0, clean);
     writeAtomic(file, lines.join(eol));
     return { path: rel, line: at, text: clean };

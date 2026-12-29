@@ -15,7 +15,7 @@ A personal, fully local notes and work-management app in the style of OneNote, f
 `node tools/mynotes.js <command>` reads and changes the data safely, with JSON output. It works with or without the server running. Use it instead of parsing files by hand.
 
 - Read: `context` (who the user is: read it first), `info`, `agenda`, `day-report`, `time-report`, `tasks`, `reminders`, `people`, `note`, `tables`, `table`, `search`, `labels`
-- Write: `new-day`, `capture`, `add-note`, `reorder`, `set-status`, `set-priority`, `set-due`, `set-followup`, `add-label`, `log-time`, `set-time`, `note-add`, `reminder-add`, `reminder-update`, `reminder-done`, `reminder-remove`, `person-set`, `table-add`, `table-set`, `table-remove`
+- Write: `new-day`, `capture`, `add-note`, `reorder`, `set-status`, `set-priority`, `set-due`, `set-followup`, `add-label`, `add-person`, `set-text`, `add-day`, `log-time`, `set-time`, `note-add`, `reminder-add`, `reminder-update`, `reminder-done`, `reminder-remove`, `person-set`, `table-add`, `table-set`, `table-remove`
 - `docs/data-format.md` has a "What you can do" table that maps what the user asks for to the command.
 - `node tools/mynotes.js help` lists the arguments. `--date YYYY-MM-DD` overrides today.
 

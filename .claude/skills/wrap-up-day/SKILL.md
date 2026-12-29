@@ -47,7 +47,7 @@ Show both and ask for the missing durations in one message. Accept rough answers
 
 `node tools/mynotes.js log-time <id> <duration>` where the duration is `45` (minutes), `1h30m`, `1.5h` or `1:30`. Words are not accepted.
 
-`log-time` adds to what is already logged; it does not replace it. When the user gives the total for a task ("that took two hours in all"), use `node tools/mynotes.js set-time <id> <duration>` instead, which sets the total and works out the difference.
+`log-time` adds to what is already logged; it does not replace it. When the user gives the total for a task ("that took two hours in all"), use `node tools/mynotes.js set-time <id> <duration>` instead, which sets the total and works out the difference. When you close a past day (with `--date`), prefer `log-time <id> <duration> --date <day>` for the missing part: it always lands on that day.
 
 Skip rows the user does not want to time. Do not invent durations.
 
@@ -84,7 +84,7 @@ Use bold labels, never headings (a heading would end the day section), and no ch
 
 ### 7. Prepare tomorrow
 
-- List what carries over: every row still in `byStatus.todo`, `doing`, `waiting`.
+- List what carries over: every row still in `byStatus.backlog`, `todo`, `doing`, `waiting`.
 - Suggest tomorrow's top 3 and ask whether to mark them now: `node tools/mynotes.js set-priority <id> on` (and `off` for today's finished or demoted priorities that are still open).
 - Suggest follow-up dates for waiting rows without one.
 - Mention reminders that are due: `node tools/mynotes.js reminders` (states `today` and `overdue`). Mark one done only if the user says so: `node tools/mynotes.js reminder-done <id>`.

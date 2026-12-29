@@ -187,6 +187,14 @@ export function createIndex(store) {
       const hay = fold([p.handle, p.name, p.role, p.team, p.company, p.email, p.phone, p.areas, p.notes].join(' '));
       if (hit(hay)) results.push({ type: 'person', handle: p.handle, text: p.name || p.handle, detail: [p.role, p.areas].filter(Boolean).join(' · ') });
     }
+    for (const id of store.noteIds()) {
+      if (results.length >= limit) break;
+      const row = rowsById.get(id);
+      const lines = store.readNote(id).content.split(/\r?\n/);
+      const n = lines.findIndex((l) => l.trim() && hit(fold(l)));
+      if (n === -1 || !row) continue;
+      results.push({ type: 'note', id, path: row.path, line: row.line, text: plainText(lines[n]), detail: row.text });
+    }
     outer: for (const [rel, page] of pages) {
       for (let n = 0; n < page.lines.length; n++) {
         if (!page.folded[n].trim() || !hit(page.folded[n])) continue;

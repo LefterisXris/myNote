@@ -443,3 +443,45 @@ test('cli: context δίνει ό,τι έγραψε ο χρήστης στο note
   assert.deepEqual(context.pages.map((p) => [p.title, p.filled]), [['1 Ποιος είμαι', true], ['2 Στόχοι', false]]);
   assert.equal(context.pages[0].content, '# Ποιος είμαι\n\n## Ρόλος\nTeam lead 9 engineers στο project Orion.');
 }));
+
+test('cli: add-person, set-text κρατούν κατάσταση και id', withFixture(({ run, raw, journal }) => {
+  assert.deepEqual(run('add-person', 'nol01', '@Maria').people, ['maria']);
+  assert.ok(journal().includes('- [ ] Task χωρίς label @maria ^nol01'));
+  assert.equal(raw('add-person', 'nol01', 'agnostos').status, 1);
+  const changed = run('set-text', 'rev01', 'Code review PAY-412 με @nikos #payments 🎯2027-01-05');
+  assert.deepEqual([changed.status, changed.due, changed.people], ['doing', '2027-01-05', ['nikos']]);
+  assert.ok(journal().includes('- [/] Code review PAY-412 με @nikos #payments 🎯2027-01-05 ^rev01'));
+  assert.equal(raw('set-text', 'rev01', '[x] άλλο').status, 1);
+}));
+
+test('cli: add-day φτιάχνει κενές ημέρες και το new-day φέρνει τα ανοιχτά παρά την κενή ημέρα ανάμεσα', withFixture(({ dir, run, raw, journal, read }) => {
+  assert.deepEqual(run('add-day', '2026-12-29'), { path: JOURNAL, created: true });
+  assert.deepEqual(run('add-day', '2026-12-30'), { path: JOURNAL, created: true });
+  assert.equal(run('add-day', '2026-12-30').created, false);
+  assert.deepEqual(journal().slice(0, 5), ['## 2026-12-30 Τετάρτη', '', '## 2026-12-29 Τρίτη', '', '## 2026-12-28 Δευτέρα']);
+  // νέος μήνας: δημιουργείται η σελίδα του
+  assert.deepEqual(run('add-day', '2027-01-04'), { path: 'Journal/2027/2027-01.md', created: true });
+  assert.equal(read('notebooks/Journal/2027/2027-01.md'), '## 2027-01-04 Δευτέρα\n\n');
+  assert.equal(raw('add-day', '2027-02-31').status, 1);
+  // η 29η είναι κενή: τα ανοιχτά της 28ης φαίνονται ως carry-over για την 30ή και μεταφέρονται
+  assert.deepEqual(ids(run('agenda', '--date', '2026-12-30').carryOver), ['rev01', 'wai01', 'eml01', 'nol01']);
+  assert.deepEqual(run('new-day', '--date', '2026-12-30'), { path: JOURNAL, created: false, moved: 4 });
+  assert.deepEqual(ids(run('agenda', '--date', '2026-12-30').todayRows), ['rev01', 'wai01', 'eml01', 'nol01']);
+  assert.ok(fs.existsSync(path.join(dir, 'notebooks', JOURNAL)));
+}));
+
+test('cli: set-time με --date, add-note πριν από διαχωριστικά, αναζήτηση σε σημειώσεις γραμμών', withFixture(({ dir, run, read, journal }) => {
+  run('set-time', 'rev01', '1h15m', '--date', '2026-12-29');
+  const last = JSON.parse(read('timelog.jsonl').trim().split('\n').pop());
+  assert.deepEqual([last.id, last.date, last.minutes], ['rev01', '2026-12-29', 30]);
+
+  const file = path.join(dir, 'notebooks', JOURNAL);
+  fs.writeFileSync(file, ['## 2026-12-29 Τρίτη', '[ ] κάτι ^som01', '', '---', '---', '---', ...JOURNAL_LINES].join('\n'));
+  const note = run('add-note', '**Σύνοψη:** καλή ημέρα', '--date', TODAY);
+  assert.equal(note.line, 2);
+  assert.deepEqual(journal().slice(0, 4), ['## 2026-12-29 Τρίτη', '[ ] κάτι ^som01', '**Σύνοψη:** καλή ημέρα', '']);
+
+  run('note-add', 'wai01', 'συμφωνήσαμε τριετή διάρκεια');
+  const hit = run('search', 'τριετη').find((r) => r.type === 'note');
+  assert.deepEqual([hit.id, hit.path, hit.text], ['wai01', JOURNAL, 'συμφωνήσαμε τριετή διάρκεια']);
+}));

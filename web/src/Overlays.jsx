@@ -17,7 +17,7 @@ function useEscape(onClose) {
   }, [onClose]);
 }
 
-const ICONS = { page: '📄', person: '👤', line: '·', table: '▦' };
+const ICONS = { page: '📄', person: '👤', line: '·', table: '▦', note: '💬' };
 const STATUS_ICONS = { todo: '☐', doing: '◐', waiting: '⏸', backlog: '▫', done: '☑' };
 
 export function Palette({ onClose }) {
@@ -60,6 +60,11 @@ export function Palette({ onClose }) {
     previewed.current = true;
     if (r.type === 'person') ui.openPerson(r.handle, { replace });
     else if (r.type === 'table') ui.openPage(r.path, { row: r.row, replace });
+    else if (r.type === 'note') {
+      // η σημείωση ανήκει σε γραμμή: πάμε στη γραμμή και, στο τελικό άνοιγμα, ανοίγουμε και τη σημείωση
+      ui.openPage(r.path, { rowId: r.id, line: r.line, noFocus: preview, replace });
+      if (!preview) ui.openNote(r.id, r.detail);
+    }
     else ui.openPage(r.path, { line: r.type === 'line' ? r.line : 0, noFocus: preview, replace });
     if (preview) setTimeout(() => inputRef.current?.focus(), 200);
     else onClose();
@@ -114,7 +119,7 @@ export function Palette({ onClose }) {
         {results.map((r, i) => (
           <button
             type="button"
-            key={`${r.type}:${r.path || r.handle}:${r.line ?? r.row ?? ''}`}
+            key={`${r.type}:${r.id || ''}:${r.path || r.handle}:${r.line ?? r.row ?? ''}`}
             className={i === index ? 'active' : ''}
             onClick={() => select(i)}
             onDoubleClick={() => show(r, false)}
@@ -124,7 +129,7 @@ export function Palette({ onClose }) {
             <span className="pal-detail">
               {r.type === 'person'
                 ? `@${r.handle}${r.detail ? ` · ${r.detail}` : ''}`
-                : `${r.type === 'table' && r.detail ? `${r.detail.slice(0, 60)} · ` : ''}${r.path.replace(/\.(md|table\.json)$/, '').replaceAll('/', ' › ')}`}
+                : `${(r.type === 'table' || r.type === 'note') && r.detail ? `${r.detail.slice(0, 60)} · ` : ''}${r.path.replace(/\.(md|table\.json)$/, '').replaceAll('/', ' › ')}`}
             </span>
           </button>
         ))}
