@@ -116,7 +116,7 @@ export function createIndex(store) {
   }
 
   function rows() {
-    return [...pages.values()].flatMap((p) => p.rows).filter((r) => r.status);
+    return [...pages.values()].flatMap((p) => p.rows).filter((r) => r.status && r.text);
   }
 
   function findLine(lines, id, hint) {

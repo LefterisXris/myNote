@@ -7,7 +7,7 @@ import { createIndex } from './indexer.js';
 import { createTimelog } from './timelog.js';
 import { ensureDay, capture, localDate, journalPath } from './journal.js';
 import { seed } from './seed.js';
-import { STATUSES } from '../shared/rows.js';
+import { STATUSES, DAY_HEADING_RE } from '../shared/rows.js';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -175,7 +175,12 @@ export function createApp({ dataDir, distDir }) {
     return timelog.state();
   });
 
-  route('GET', '/api/journal/today', () => ({ date: localDate(), path: journalPath(localDate()) }));
+  route('GET', '/api/journal/today', () => {
+    const date = localDate();
+    const rel = journalPath(date);
+    const lines = index.pages.get(rel)?.lines;
+    return { date, path: rel, pageExists: !!lines, exists: !!lines?.some((l) => DAY_HEADING_RE.exec(l)?.[1] === date) };
+  });
   route('POST', '/api/journal/new-day', () => {
     const result = ensureDay(store);
     index.rescan();

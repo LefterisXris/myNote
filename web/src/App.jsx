@@ -1,0 +1,317 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import DocEditor from './DocEditor.jsx';
+import TasksView from './TasksView.jsx';
+import PeopleView from './PeopleView.jsx';
+import { Palette, CaptureDialog, NoteWindow } from './Overlays.jsx';
+import { api } from './api.js';
+import { useStore, refresh, connect, ui, flushAll, stopTimer } from './store.js';
+
+const load = (key, fallback) => {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+function useElapsed(start) {
+  const [, setNow] = useState(0);
+  useEffect(() => {
+    if (!start) return undefined;
+    const t = setInterval(() => setNow((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [start]);
+  if (!start) return '';
+  const total = Math.max(0, Math.floor((Date.now() - new Date(start)) / 1000));
+  const p = (n) => String(n).padStart(2, '0');
+  return `${Math.floor(total / 3600)}:${p(Math.floor((total % 3600) / 60))}:${p(total % 60)}`;
+}
+
+function pageSource(path) {
+  return {
+    key: path,
+    load: () => api.page(path),
+    save: (content, baseVersion, options) => api.savePage(path, content, baseVersion, options),
+    matches: (event) => event.pages.includes(path),
+  };
+}
+
+export default function App() {
+  const tree = useStore((s) => s.tree);
+  const time = useStore((s) => s.time);
+  const [ready, setReady] = useState(false);
+  const [view, setView] = useState(() => load('nav.view', 'page'));
+  const [sel, setSel] = useState(() => load('nav.sel', { nb: null, tab: null, path: null }));
+  const [person, setPerson] = useState(null);
+  const [jump, setJump] = useState(null);
+  const [palette, setPalette] = useState(false);
+  const [capture, setCapture] = useState(false);
+  const [notes, setNotes] = useState([]);
+  const [toasts, setToasts] = useState([]);
+  const nonce = useRef(0);
+  const elapsed = useElapsed(time.active?.start);
+
+  const toast = useCallback((message) => {
+    const id = ++nonce.current;
+    setToasts((t) => [...t, { id, message }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4000);
+  }, []);
+
+  const openPage = useCallback((path, target = {}) => {
+    const [nb, tab] = path.split('/');
+    setSel({ nb, tab, path });
+    setView('page');
+    setJump(target.line != null || target.rowId ? { ...target, nonce: ++nonce.current } : null);
+  }, []);
+
+  const openNote = useCallback((id, title) => {
+    setNotes((list) => {
+      const z = Math.max(0, ...list.map((n) => n.z)) + 1;
+      if (list.some((n) => n.id === id)) return list.map((n) => (n.id === id ? { ...n, z } : n));
+      const x = Math.max(240, window.innerWidth - 520 - list.length * 28);
+      return [...list, { id, title, z, x, y: 120 + list.length * 28 }];
+    });
+  }, []);
+
+  const openPerson = useCallback((handle) => {
+    setPerson(handle.toLowerCase());
+    setView('people');
+  }, []);
+
+  Object.assign(ui, { openPage, openNote, openPerson, toast });
+
+  useEffect(() => {
+    refresh()
+      .then(() => setReady(true))
+      .catch((err) => toast(err.message));
+    const source = connect();
+    return () => source.close();
+  }, [toast]);
+
+  useEffect(() => localStorage.setItem('nav.view', JSON.stringify(view)), [view]);
+  useEffect(() => localStorage.setItem('nav.sel', JSON.stringify(sel)), [sel]);
+
+  // η επιλογή ακολουθεί το δέντρο: αν κάτι χάθηκε, πάμε στο πρώτο διαθέσιμο
+  const notebook = tree.find((n) => n.name === sel.nb) || tree[0] || null;
+  const tab = notebook?.tabs.find((t) => t.name === sel.tab) || notebook?.tabs[0] || null;
+  const page = tab?.pages.find((p) => p.path === sel.path) || tab?.pages[0] || null;
+  const source = useMemo(() => (page ? pageSource(page.path) : null), [page?.path]);
+
+  const goToday = useCallback(async () => {
+    try {
+      await flushAll();
+      const info = await api.today();
+      if (!info.exists) {
+        const ok = window.confirm(
+          `Να ξεκινήσει η ημέρα ${info.date}; Τα ανοιχτά tasks της προηγούμενης ημέρας θα μεταφερθούν στη νέα.`,
+        );
+        if (!ok) {
+          if (info.pageExists) openPage(info.path, { line: 0 });
+          return;
+        }
+      }
+      const result = await api.newDay();
+      await refresh('tree');
+      openPage(result.path, { line: 0 });
+      if (result.created) toast(`Νέα ημέρα. Μεταφέρθηκαν ${result.moved} ανοιχτά tasks.`);
+    } catch (err) {
+      toast(err.message);
+    }
+  }, [openPage, toast]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        e.stopPropagation();
+        setPalette(true);
+      } else if (e.altKey && !mod && e.code === 'KeyN') {
+        e.preventDefault();
+        e.stopPropagation();
+        setCapture(true);
+      } else if (e.altKey && !mod && e.code === 'KeyT') {
+        e.preventDefault();
+        goToday();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [goToday]);
+
+  // ---- ενέργειες δέντρου
+  const act = async (fn) => {
+    try {
+      await flushAll();
+      const result = await fn();
+      await refresh('tree');
+      return result;
+    } catch (err) {
+      toast(err.message);
+      return null;
+    }
+  };
+  const add = async (kind, parent, label) => {
+    const name = window.prompt(`Όνομα για ${label}:`);
+    if (!name?.trim()) return;
+    const result = await act(() => api.create(kind, parent, name));
+    if (!result) return;
+    const [nb, tabName] = result.path.split('/');
+    setSel({ nb, tab: tabName ?? null, path: kind === 'page' ? result.path : null });
+    setView('page');
+  };
+  const rename = async (path, current) => {
+    const name = window.prompt('Νέο όνομα:', current);
+    if (!name?.trim() || name.trim() === current) return;
+    const result = await act(() => api.rename(path, name));
+    if (!result) return;
+    const parts = result.path.split('/');
+    setSel((s) => ({
+      nb: parts[0],
+      tab: parts[1] ?? s.tab,
+      path: parts.length === 3 ? result.path : s.path?.startsWith(`${path}/`) ? result.path + s.path.slice(path.length) : s.path,
+    }));
+  };
+  const remove = async (path, label) => {
+    if (!window.confirm(`Διαγραφή: ${label};\n\nΘα μεταφερθεί στον φάκελο .trash των δεδομένων.`)) return;
+    await act(() => api.remove(path));
+  };
+
+  const ItemActions = ({ path, name, label }) => (
+    <span className="item-actions">
+      <button type="button" title="Μετονομασία" onClick={(e) => { e.stopPropagation(); rename(path, name); }}>✎</button>
+      <button type="button" title="Διαγραφή" onClick={(e) => { e.stopPropagation(); remove(path, label); }}>✕</button>
+    </span>
+  );
+
+  if (!ready) return <div className="splash">MyNotes</div>;
+
+  return (
+    <div className="app">
+      <aside className="sidebar">
+        <div className="brand">MyNotes</div>
+        <nav className="nav">
+          <button type="button" onClick={goToday} title="Alt+T">
+            <span>📆</span> Σήμερα
+          </button>
+          <button type="button" className={view === 'tasks' ? 'active' : ''} onClick={() => setView('tasks')}>
+            <span>☑</span> Tasks
+          </button>
+          <button type="button" className={view === 'people' ? 'active' : ''} onClick={() => setView('people')}>
+            <span>👤</span> Επαφές
+          </button>
+          <button type="button" onClick={() => setPalette(true)}>
+            <span>🔍</span> Αναζήτηση <kbd>Ctrl K</kbd>
+          </button>
+          <button type="button" onClick={() => setCapture(true)}>
+            <span>＋</span> Καταχώριση <kbd>Alt N</kbd>
+          </button>
+        </nav>
+        <div className="section-title">
+          Notebooks
+          <button type="button" title="Νέο notebook" onClick={() => add('notebook', '', 'το νέο notebook')}>＋</button>
+        </div>
+        <div className="notebooks">
+          {tree.map((nb) => (
+            <div
+              key={nb.name}
+              className={`nb ${view === 'page' && notebook?.name === nb.name ? 'active' : ''}`}
+              onClick={() => {
+                setSel({ nb: nb.name, tab: null, path: null });
+                setView('page');
+              }}
+            >
+              <span className="nb-name">{nb.name}</span>
+              <ItemActions path={nb.name} name={nb.name} label={`notebook "${nb.name}" με όλα τα περιεχόμενά του`} />
+            </div>
+          ))}
+        </div>
+      </aside>
+
+      <main className="main">
+        {time.active && (
+          <div className="timer-bar">
+            <span className="dot" />
+            <span className="timer-text">{time.active.text || 'Χρονόμετρο'}</span>
+            <span className="timer-elapsed">{elapsed}</span>
+            <button type="button" onClick={stopTimer}>■ Διακοπή</button>
+          </div>
+        )}
+
+        {view === 'page' && (
+          <>
+            <div className="tabs">
+              {notebook?.tabs.map((t) => (
+                <div
+                  key={t.name}
+                  className={`tab ${tab?.name === t.name ? 'active' : ''}`}
+                  onClick={() => setSel({ nb: notebook.name, tab: t.name, path: null })}
+                >
+                  {t.name}
+                  <ItemActions path={`${notebook.name}/${t.name}`} name={t.name} label={`tab "${t.name}" με όλες τις σελίδες του`} />
+                </div>
+              ))}
+              {notebook && (
+                <button type="button" className="tab add" title="Νέο tab" onClick={() => add('tab', notebook.name, 'το νέο tab')}>
+                  ＋
+                </button>
+              )}
+            </div>
+            <div className="workspace">
+              <div className="pages">
+                {tab?.pages.map((p) => (
+                  <div
+                    key={p.path}
+                    className={`page-item ${page?.path === p.path ? 'active' : ''}`}
+                    onClick={() => {
+                      setSel({ nb: notebook.name, tab: tab.name, path: p.path });
+                      setJump(null);
+                    }}
+                  >
+                    <span className="page-name">{p.name}</span>
+                    <ItemActions path={p.path} name={p.name} label={`σελίδα "${p.name}"`} />
+                  </div>
+                ))}
+                {tab && (
+                  <button type="button" className="page-add" onClick={() => add('page', `${notebook.name}/${tab.name}`, 'τη νέα σελίδα')}>
+                    ＋ Νέα σελίδα
+                  </button>
+                )}
+              </div>
+              <div className="page-area">
+                {page ? (
+                  <>
+                    <h1 className="page-title">{page.name}</h1>
+                    <DocEditor key={page.path} source={source} jump={jump} />
+                  </>
+                ) : (
+                  <div className="empty">
+                    {!notebook ? 'Δημιούργησε ένα notebook για να ξεκινήσεις.' : !tab ? 'Πρόσθεσε ένα tab με το ＋ επάνω.' : 'Πρόσθεσε μια σελίδα από αριστερά.'}
+                  </div>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+        {view === 'tasks' && <TasksView />}
+        {view === 'people' && <PeopleView selected={person} onSelect={setPerson} />}
+      </main>
+
+      {notes.map((n) => (
+        <NoteWindow
+          key={n.id}
+          note={n}
+          onFocus={() => openNote(n.id, n.title)}
+          onClose={() => setNotes((list) => list.filter((x) => x.id !== n.id))}
+        />
+      ))}
+      {palette && <Palette onClose={() => setPalette(false)} />}
+      {capture && <CaptureDialog onClose={() => setCapture(false)} />}
+      <div className="toasts">
+        {toasts.map((t) => (
+          <div key={t.id} className="toast">{t.message}</div>
+        ))}
+      </div>
+    </div>
+  );
+}

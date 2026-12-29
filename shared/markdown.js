@@ -404,6 +404,7 @@ function escapeLineStart(text) {
 function paragraphLine(node) {
   const a = node.attrs || {};
   let text = inlineToMd(node.content || []);
+  text = text.replace(/[ \t]+$/, '');
   if (!a.status && !a.priority && !a.kind) text = escapeLineStart(text);
   return formatContent({ status: a.status, priority: a.priority, kind: a.kind, id: a.rowId, text });
 }
@@ -578,7 +579,7 @@ function inlineToMd(nodes) {
       out += markOpen(mark);
       stack.push(mark);
     }
-    out += escapeText(part.text);
+    out += escapeText(part.text.replace(/\u00A0/g, ' '));
   }
   closeTo(0);
   return out;
